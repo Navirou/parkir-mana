@@ -1,0 +1,12 @@
+class AppRoutes {
+  AppRoutes._();
+
+  static const splash = '/splash';
+  static const home = '/home';
+  static const save = '/save';
+  static const map = '/map';
+  static const photo = '/photo';
+  static const history = '/history';
+  static const historyDetail = '/history/detail';
+  static const settings = '/settings';
+}
