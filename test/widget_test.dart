@@ -2,20 +2,63 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:get/get.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:parkir_mana/app/data/models/app_settings.dart';
 import 'package:parkir_mana/app/data/models/parking_session.dart';
+import 'package:parkir_mana/app/data/models/user_account.dart';
 import 'package:parkir_mana/app/data/models/weather_info.dart';
+import 'package:parkir_mana/app/data/services/auth_service.dart';
 import 'package:parkir_mana/app/data/services/geocoding_api_service.dart';
 import 'package:parkir_mana/app/data/services/location_service.dart';
 import 'package:parkir_mana/app/data/services/notification_service.dart';
+import 'package:parkir_mana/app/data/services/storage_service.dart';
 import 'package:parkir_mana/app/data/services/weather_api_service.dart';
+import 'package:parkir_mana/app/modules/auth/login_controller.dart';
+import 'package:parkir_mana/app/modules/auth/login_view.dart';
+import 'package:parkir_mana/app/modules/auth/register_controller.dart';
+import 'package:parkir_mana/app/modules/auth/register_view.dart';
 import 'package:parkir_mana/app/routes/app_pages.dart';
 import 'package:parkir_mana/app/routes/app_routes.dart';
 import 'package:parkir_mana/app/theme/app_theme.dart';
 import 'package:parkir_mana/app/widgets/weather_chip.dart';
 import 'package:parkir_mana/utils/formatters.dart';
+
+class _InMemoryStorageService extends StorageService {
+  AppSettings _settings = const AppSettings();
+  List<UserAccount> _users = [];
+  UserAccount? _currentUser;
+
+  @override
+  AppSettings getSettings() => _settings;
+
+  @override
+  Future<void> saveSettings(AppSettings settings) async {
+    _settings = settings;
+  }
+
+  @override
+  List<UserAccount> getRegisteredUsers() => List<UserAccount>.from(_users);
+
+  @override
+  Future<void> saveRegisteredUsers(List<UserAccount> users) async {
+    _users = List<UserAccount>.from(users);
+  }
+
+  @override
+  UserAccount? getCurrentUser() => _currentUser;
+
+  @override
+  Future<void> saveCurrentUser(UserAccount user) async {
+    _currentUser = user;
+  }
+
+  @override
+  Future<void> clearCurrentUser() async {
+    _currentUser = null;
+  }
+}
 
 void main() {
   group('Model serialization', () {
@@ -261,11 +304,181 @@ void main() {
       expect(westBearing, inInclusiveRange(265.0, 275.0));
     });
 
-    test('AppPages registers navigation map route', () {
+    test('AppPages registers navigation map and auth routes', () {
       expect(
         AppPages.routes.any((page) => page.name == AppRoutes.map),
         isTrue,
       );
+      expect(
+        AppPages.routes.any((page) => page.name == AppRoutes.login),
+        isTrue,
+      );
+      expect(
+        AppPages.routes.any((page) => page.name == AppRoutes.register),
+        isTrue,
+      );
+    });
+  });
+
+  group('Local Auth (Option A)', () {
+    tearDown(Get.reset);
+
+    test('UserAccount serializes and derives initials cleanly', () {
+      final created = DateTime(2026, 12, 1, 2, 30);
+      final user = UserAccount(
+        id: 'usr_1',
+        name: 'Ahmad Santosa',
+        email: 'ahmad@parkir.id',
+        passwordHash: 'deadbeef12345678',
+        defaultVehicle: 'mobil',
+        plateNumber: 'AB 1234 XY',
+        createdAt: created,
+      );
+
+      final restored = UserAccount.fromJson(user.toJson());
+      expect(restored.id, 'usr_1');
+      expect(restored.name, 'Ahmad Santosa');
+      expect(restored.email, 'ahmad@parkir.id');
+      expect(restored.defaultVehicle, 'mobil');
+      expect(restored.plateNumber, 'AB 1234 XY');
+      expect(restored.initials, 'AS');
+      expect(restored.firstName, 'Ahmad');
+
+      final guest = UserAccount.guest();
+      expect(guest.isGuest, isTrue);
+      expect(guest.initials, 'TA');
+    });
+
+    test('AuthService handles register, duplicate email, login, profile update, guest, and logout',
+        () async {
+      final storage = _InMemoryStorageService();
+      final auth = AuthService(storage: storage);
+
+      expect(auth.isLoggedIn, isFalse);
+
+      final regOk = await auth.register(
+        name: 'Ahmad Santosa',
+        email: '  Ahmad@Email.com ',
+        password: 'password123',
+        defaultVehicle: 'mobil',
+        plateNumber: ' ab  1234 xy ',
+      );
+      expect(regOk.success, isTrue);
+      expect(auth.isLoggedIn, isTrue);
+      expect(auth.currentUser.value?.email, 'ahmad@email.com');
+      expect(auth.currentUser.value?.plateNumber, 'AB 1234 XY');
+
+      final duplicate = await auth.register(
+        name: 'Lain',
+        email: 'ahmad@email.com',
+        password: 'password456',
+      );
+      expect(duplicate.success, isFalse);
+
+      await auth.logout();
+      expect(auth.isLoggedIn, isFalse);
+
+      final wrongPass = await auth.login(
+        email: 'ahmad@email.com',
+        password: 'salahpassword',
+      );
+      expect(wrongPass.success, isFalse);
+
+      final unknownEmail = await auth.login(
+        email: 'belumada@email.com',
+        password: 'password123',
+      );
+      expect(unknownEmail.success, isFalse);
+
+      final loginOk = await auth.login(
+        email: 'AHMAD@email.com',
+        password: 'password123',
+      );
+      expect(loginOk.success, isTrue);
+      expect(auth.currentUser.value?.name, 'Ahmad Santosa');
+
+      final updated = await auth.updateProfile(
+        name: 'Santosa Putra',
+        defaultVehicle: 'motor',
+        plateNumber: '',
+      );
+      expect(updated.success, isTrue);
+      expect(auth.currentUser.value?.defaultVehicle, 'motor');
+      expect(auth.currentUser.value?.plateNumber, isNull);
+
+      await auth.logout();
+      final guest = await auth.loginAsGuest();
+      expect(guest.isGuest, isTrue);
+      expect(auth.isGuest, isTrue);
+      expect(auth.isLoggedIn, isTrue);
+    });
+
+    testWidgets('LoginView validates empty form and toggles password visibility',
+        (tester) async {
+      final storage = _InMemoryStorageService();
+      Get.put<StorageService>(storage);
+      Get.put<AuthService>(AuthService(storage: storage));
+      Get.put<LoginController>(LoginController());
+
+      await tester.pumpWidget(
+        GetMaterialApp(
+          theme: AppTheme.light,
+          home: const LoginView(),
+        ),
+      );
+
+      expect(find.text('Lanjut sebagai Tamu'), findsOneWidget);
+
+      await tester.tap(find.widgetWithText(FilledButton, 'Masuk'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Email wajib diisi.'), findsOneWidget);
+      expect(find.text('Kata sandi wajib diisi.'), findsOneWidget);
+
+      expect(find.byIcon(Icons.visibility_outlined), findsOneWidget);
+      await tester.tap(find.byIcon(Icons.visibility_outlined));
+      await tester.pump();
+      expect(find.byIcon(Icons.visibility_off_outlined), findsOneWidget);
+    });
+
+    testWidgets('RegisterView validates mismatched confirmation password',
+        (tester) async {
+      final storage = _InMemoryStorageService();
+      Get.put<StorageService>(storage);
+      Get.put<AuthService>(AuthService(storage: storage));
+      Get.put<RegisterController>(RegisterController());
+
+      await tester.pumpWidget(
+        GetMaterialApp(
+          theme: AppTheme.light,
+          home: const RegisterView(),
+        ),
+      );
+
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Nama lengkap'),
+        'Budi',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Email'),
+        'budi@email.com',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Kata sandi'),
+        'rahasia123',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Konfirmasi kata sandi'),
+        'berbeda123',
+      );
+
+      await tester.ensureVisible(
+        find.widgetWithText(FilledButton, 'Buat Akun & Masuk'),
+      );
+      await tester.tap(find.widgetWithText(FilledButton, 'Buat Akun & Masuk'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Konfirmasi kata sandi belum cocok.'), findsOneWidget);
     });
   });
 }
