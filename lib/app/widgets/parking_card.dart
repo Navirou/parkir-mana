@@ -18,6 +18,9 @@ class ParkingCard extends StatelessWidget {
     required this.onExtend,
     required this.onEdit,
     required this.onFinish,
+    this.hasWeather = false,
+    this.isRefreshingMetadata = false,
+    this.onRefreshMetadata,
   });
 
   final ParkingSession session;
@@ -28,6 +31,9 @@ class ParkingCard extends StatelessWidget {
   final VoidCallback onExtend;
   final VoidCallback onEdit;
   final VoidCallback onFinish;
+  final bool hasWeather;
+  final bool isRefreshingMetadata;
+  final VoidCallback? onRefreshMetadata;
 
   @override
   Widget build(BuildContext context) {
@@ -294,7 +300,9 @@ class ParkingCard extends StatelessWidget {
                           ),
                           const SizedBox(height: 3),
                           Text(
-                            '$coordsText, $reminderNote',
+                            session.address?.isNotEmpty == true
+                                ? '$coordsText, $reminderNote'
+                                : 'Alamat belum dimuat • $reminderNote',
                             style: TextStyle(
                               fontSize: 12,
                               color: semantic.inkMuted,
@@ -306,8 +314,52 @@ class ParkingCard extends StatelessWidget {
                         ],
                       ),
                     ),
+                    if (onRefreshMetadata != null &&
+                        session.address?.isNotEmpty == true &&
+                        hasWeather)
+                      IconButton(
+                        onPressed: isRefreshingMetadata ? null : onRefreshMetadata,
+                        tooltip: 'Muat ulang alamat & cuaca',
+                        icon: isRefreshingMetadata
+                            ? const SizedBox(
+                                width: 16,
+                                height: 16,
+                                child: CircularProgressIndicator(strokeWidth: 2),
+                              )
+                            : const Icon(Icons.refresh_rounded, size: 19),
+                      ),
                   ],
                 ),
+
+                if (onRefreshMetadata != null &&
+                    (session.address?.isNotEmpty != true || !hasWeather)) ...[
+                  const SizedBox(height: 8),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton.icon(
+                      onPressed: isRefreshingMetadata ? null : onRefreshMetadata,
+                      style: TextButton.styleFrom(
+                        minimumSize: const Size(48, 36),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 6,
+                        ),
+                      ),
+                      icon: isRefreshingMetadata
+                          ? const SizedBox(
+                              width: 15,
+                              height: 15,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.refresh_rounded, size: 17),
+                      label: Text(
+                        isRefreshingMetadata
+                            ? 'Memuat alamat & cuaca...'
+                            : 'Muat ulang alamat & cuaca',
+                      ),
+                    ),
+                  ),
+                ],
 
                 const SizedBox(height: 16),
 

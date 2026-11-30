@@ -9,6 +9,7 @@ import 'package:parkir_mana/app/modules/save_parking/save_parking_controller.dar
 import 'package:parkir_mana/app/theme/app_colors.dart';
 import 'package:parkir_mana/app/widgets/brand_sign.dart';
 import 'package:parkir_mana/app/widgets/parking_card.dart';
+import 'package:parkir_mana/app/widgets/weather_chip.dart';
 import 'package:parkir_mana/utils/formatters.dart';
 
 class HomeView extends GetView<HomeController> {
@@ -408,10 +409,30 @@ class _BerandaTab extends StatelessWidget {
             Text('ParkirMana'),
           ],
         ),
+        actions: [
+          Obx(() {
+            final active = controller.activeParking.value;
+            final weather = controller.weather.value;
+            if (active == null || weather == null) {
+              return const SizedBox.shrink();
+            }
+            return Padding(
+              padding: const EdgeInsets.only(right: 12),
+              child: Center(
+                child: WeatherChip(
+                  weather: weather,
+                  onTap: () => controller.refreshAddressAndWeather(),
+                ),
+              ),
+            );
+          }),
+        ],
       ),
       body: Obx(() {
         final active = controller.activeParking.value;
         final now = controller.nowTick.value;
+        final weather = controller.weather.value;
+        final isLoadingMeta = controller.isLoadingMetadata.value;
 
         if (active != null) {
           return ListView(
@@ -426,6 +447,9 @@ class _BerandaTab extends StatelessWidget {
                 onExtend: onExtend,
                 onEdit: () => onEdit(active),
                 onFinish: onFinish,
+                hasWeather: weather != null,
+                isRefreshingMetadata: isLoadingMeta,
+                onRefreshMetadata: () => controller.refreshAddressAndWeather(),
               ),
               const SizedBox(height: 18),
               const Divider(),

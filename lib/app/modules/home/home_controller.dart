@@ -5,19 +5,29 @@ import 'package:get/get.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:parkir_mana/app/data/models/app_settings.dart';
 import 'package:parkir_mana/app/data/models/parking_session.dart';
+import 'package:parkir_mana/app/data/models/weather_info.dart';
+import 'package:parkir_mana/app/data/services/geocoding_api_service.dart';
+import 'package:parkir_mana/app/data/services/notification_service.dart';
 import 'package:parkir_mana/app/data/services/photo_service.dart';
 import 'package:parkir_mana/app/data/services/storage_service.dart';
+import 'package:parkir_mana/app/data/services/weather_api_service.dart';
 import 'package:parkir_mana/app/routes/app_routes.dart';
 import 'package:parkir_mana/utils/formatters.dart';
 
 class HomeController extends GetxController {
   final StorageService _storage = Get.find<StorageService>();
   final PhotoService _photoService = Get.find<PhotoService>();
+  final NotificationService _notificationService =
+      Get.find<NotificationService>();
+  final GeocodingApiService _geocodingApi = Get.find<GeocodingApiService>();
+  final WeatherApiService _weatherApi = Get.find<WeatherApiService>();
 
   final currentTabIndex = 0.obs;
   final activeParking = Rxn<ParkingSession>();
   final history = <ParkingSession>[].obs;
   final settings = const AppSettings().obs;
+  final weather = Rxn<WeatherInfo>();
+  final isLoadingMetadata = false.obs;
   final nowTick = DateTime.now().obs;
 
   Timer? _ticker;
@@ -42,11 +52,18 @@ class HomeController extends GetxController {
     history.assignAll(_storage.getHistory());
     activeParking.value = _storage.getActiveParking();
     _syncTicker(activeParking.value);
+
+    if (activeParking.value != null) {
+      unawaited(refreshAddressAndWeather(showFeedback: false));
+    }
   }
 
   void _syncTicker(ParkingSession? session) {
     _ticker?.cancel();
-    if (session == null) return;
+    if (session == null) {
+      weather.value = null;
+      return;
+    }
     nowTick.value = DateTime.now();
     _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
       nowTick.value = DateTime.now();
@@ -59,17 +76,103 @@ class HomeController extends GetxController {
 
   Future<void> openSaveParking() async {
     final result = await Get.toNamed(AppRoutes.save);
-    if (result is ParkingSession) {
-      activeParking.value = result;
-      nowTick.value = DateTime.now();
+
+    ParkingSession? session;
+    var notificationPermitted = true;
+    if (result is Map<String, dynamic> && result['session'] is ParkingSession) {
+      session = result['session'] as ParkingSession;
+      notificationPermitted = (result['notificationPermitted'] as bool?) ?? true;
+    } else if (result is ParkingSession) {
+      session = result;
+    }
+
+    if (session == null) return;
+
+    activeParking.value = session;
+    weather.value = null;
+    nowTick.value = DateTime.now();
+
+    if (session.hasTimer && !notificationPermitted) {
+      Get.snackbar(
+        'Parkir tersimpan (pengingat nonaktif)',
+        'Izin notifikasi ditolak sehingga pengingat waktu parkir tidak aktif.',
+        snackPosition: SnackPosition.BOTTOM,
+        margin: const EdgeInsets.all(14),
+      );
+    } else {
       Get.snackbar(
         'Parkir tersimpan',
-        result.hasTimer
-            ? 'Countdown aktif dan pengingat siap dijadwalkan.'
+        session.hasTimer
+            ? 'Countdown aktif dan notifikasi pengingat dijadwalkan.'
             : 'Lokasi parkir tersimpan tanpa timer.',
         snackPosition: SnackPosition.BOTTOM,
         margin: const EdgeInsets.all(14),
       );
+    }
+
+    unawaited(refreshAddressAndWeather(showFeedback: false));
+  }
+
+  Future<void> refreshAddressAndWeather({bool showFeedback = true}) async {
+    final current = activeParking.value;
+    if (current == null || isLoadingMetadata.value) return;
+
+    isLoadingMetadata.value = true;
+    try {
+      final shouldFetchAddress =
+          showFeedback || current.address == null || current.address!.isEmpty;
+
+      final addressFuture = shouldFetchAddress
+          ? _geocodingApi.reverseGeocode(
+              latitude: current.latitude,
+              longitude: current.longitude,
+            )
+          : Future<String?>.value(current.address);
+
+      final weatherFuture = _weatherApi.fetchWeather(
+        latitude: current.latitude,
+        longitude: current.longitude,
+      );
+
+      final fetchedAddress = await addressFuture;
+      final fetchedWeather = await weatherFuture;
+
+      final latest = activeParking.value;
+      if (latest == null || latest.id != current.id) return;
+
+      if (fetchedAddress != null &&
+          fetchedAddress.isNotEmpty &&
+          fetchedAddress != latest.address) {
+        final updated = latest.copyWith(address: fetchedAddress);
+        await _storage.saveActiveParking(updated);
+        activeParking.value = updated;
+      }
+
+      weather.value = fetchedWeather;
+
+      if (showFeedback) {
+        if (fetchedAddress == null && fetchedWeather == null) {
+          Get.snackbar(
+            'Gagal memuat alamat & cuaca',
+            'Pastikan koneksi internet aktif, lalu coba muat ulang.',
+            snackPosition: SnackPosition.BOTTOM,
+            margin: const EdgeInsets.all(14),
+          );
+        } else {
+          Get.snackbar(
+            'Informasi lokasi diperbarui',
+            fetchedAddress != null && fetchedWeather != null
+                ? 'Alamat dan cuaca di lokasi parkir berhasil dimuat.'
+                : fetchedAddress != null
+                    ? 'Alamat parkir dimuat, cuaca belum tersedia.'
+                    : 'Cuaca lokasi parkir dimuat, alamat belum tersedia.',
+            snackPosition: SnackPosition.BOTTOM,
+            margin: const EdgeInsets.all(14),
+          );
+        }
+      }
+    } finally {
+      isLoadingMetadata.value = false;
     }
   }
 
@@ -105,9 +208,14 @@ class HomeController extends GetxController {
     activeParking.value = updated;
     nowTick.value = DateTime.now();
 
+    final permitted =
+        await _notificationService.scheduleParkingNotifications(updated);
+
     Get.snackbar(
       'Waktu diperpanjang',
-      'Batas parkir ditambah $extraMinutes menit.',
+      permitted
+          ? 'Batas parkir ditambah $extraMinutes menit dan pengingat diperbarui.'
+          : 'Batas parkir ditambah $extraMinutes menit (izin notifikasi belum aktif).',
       snackPosition: SnackPosition.BOTTOM,
       margin: const EdgeInsets.all(14),
     );
@@ -162,6 +270,9 @@ class HomeController extends GetxController {
 
     await _storage.saveActiveParking(updated);
     activeParking.value = updated;
+    if (updated.hasTimer) {
+      await _notificationService.scheduleParkingNotifications(updated);
+    }
 
     Get.snackbar(
       'Perubahan disimpan',
@@ -192,9 +303,11 @@ class HomeController extends GetxController {
     final updatedHistory = [finished, ...history];
     await _storage.saveHistory(updatedHistory);
     await _storage.clearActiveParking();
+    await _notificationService.cancelSessionNotifications(current.id);
 
     history.assignAll(updatedHistory);
     activeParking.value = null;
+    weather.value = null;
 
     Get.snackbar(
       'Parkir selesai',

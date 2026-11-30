@@ -3,6 +3,7 @@ import 'package:get/get.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:parkir_mana/app/data/models/app_settings.dart';
 import 'package:parkir_mana/app/data/models/parking_session.dart';
+import 'package:parkir_mana/app/data/services/notification_service.dart';
 import 'package:parkir_mana/app/data/services/photo_service.dart';
 import 'package:parkir_mana/app/data/services/storage_service.dart';
 
@@ -19,6 +20,8 @@ class SaveParkingController extends GetxController {
 
   final StorageService _storage = Get.find<StorageService>();
   final PhotoService _photoService = Get.find<PhotoService>();
+  final NotificationService _notificationService =
+      Get.find<NotificationService>();
 
   final noteController = TextEditingController();
   final customDurationController = TextEditingController(text: '90');
@@ -147,6 +150,7 @@ class SaveParkingController extends GetxController {
         ),
       );
       if (confirmed != true) return;
+      await _notificationService.cancelSessionNotifications(existing.id);
       await _photoService.deletePhoto(existing.photoPath);
     }
 
@@ -183,7 +187,15 @@ class SaveParkingController extends GetxController {
       );
 
       await _storage.saveActiveParking(session);
-      Get.back(result: session);
+      final notificationPermitted =
+          await _notificationService.scheduleParkingNotifications(session);
+
+      Get.back(
+        result: {
+          'session': session,
+          'notificationPermitted': notificationPermitted,
+        },
+      );
     } catch (_) {
       Get.snackbar(
         'Gagal menyimpan',
