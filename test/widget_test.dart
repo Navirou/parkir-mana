@@ -32,6 +32,32 @@ void main() {
       expect(restored.endAt, end);
     });
 
+    test('ParkingSession copyWith handles edit, extend, and finish', () {
+      final start = DateTime(2026, 11, 30, 10, 0);
+      final session = ParkingSession(
+        id: '101',
+        latitude: -7.78,
+        longitude: 110.36,
+        photoPath: '/tmp/a.jpg',
+        note: 'B1',
+        startAt: start,
+        endAt: start.add(const Duration(hours: 1)),
+      );
+
+      final edited = session.copyWith(note: 'B2 Pilar C4', clearPhoto: true);
+      expect(edited.note, 'B2 Pilar C4');
+      expect(edited.photoPath, isNull);
+      expect(edited.hasPhoto, isFalse);
+
+      final finished = edited.copyWith(
+        status: 'finished',
+        finishedAt: start.add(const Duration(hours: 2)),
+        estimatedFee: 5000,
+      );
+      expect(finished.isActive, isFalse);
+      expect(finished.estimatedFee, 5000);
+    });
+
     test('WeatherInfo parses Open-Meteo response', () {
       final info = WeatherInfo.fromOpenMeteoJson({
         'current': {'temperature_2m': 29.4, 'weather_code': 2},
