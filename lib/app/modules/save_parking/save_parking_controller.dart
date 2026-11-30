@@ -3,6 +3,7 @@ import 'package:get/get.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:parkir_mana/app/data/models/app_settings.dart';
 import 'package:parkir_mana/app/data/models/parking_session.dart';
+import 'package:parkir_mana/app/data/services/auth_service.dart';
 import 'package:parkir_mana/app/data/services/location_service.dart';
 import 'package:parkir_mana/app/data/services/notification_service.dart';
 import 'package:parkir_mana/app/data/services/photo_service.dart';
@@ -45,6 +46,13 @@ class SaveParkingController extends GetxController {
     super.onInit();
     settings = _storage.getSettings();
     selectedDuration.value = settings.defaultDurationMinutes;
+
+    if (Get.isRegistered<AuthService>()) {
+      final user = Get.find<AuthService>().currentUser.value;
+      if (user != null) {
+        vehicleType.value = user.defaultVehicle;
+      }
+    }
 
     final args = Get.arguments;
     if (args is Map<String, dynamic>) {

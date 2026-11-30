@@ -5,7 +5,9 @@ import 'package:get/get.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:parkir_mana/app/data/models/app_settings.dart';
 import 'package:parkir_mana/app/data/models/parking_session.dart';
+import 'package:parkir_mana/app/data/models/user_account.dart';
 import 'package:parkir_mana/app/data/models/weather_info.dart';
+import 'package:parkir_mana/app/data/services/auth_service.dart';
 import 'package:parkir_mana/app/data/services/geocoding_api_service.dart';
 import 'package:parkir_mana/app/data/services/location_service.dart';
 import 'package:parkir_mana/app/data/services/notification_service.dart';
@@ -17,12 +19,15 @@ import 'package:parkir_mana/utils/formatters.dart';
 
 class HomeController extends GetxController {
   final StorageService _storage = Get.find<StorageService>();
+  final AuthService _auth = Get.find<AuthService>();
   final PhotoService _photoService = Get.find<PhotoService>();
   final NotificationService _notificationService =
       Get.find<NotificationService>();
   final GeocodingApiService _geocodingApi = Get.find<GeocodingApiService>();
   final WeatherApiService _weatherApi = Get.find<WeatherApiService>();
   final LocationService _locationService = Get.find<LocationService>();
+
+  Rxn<UserAccount> get currentUser => _auth.currentUser;
 
   final currentTabIndex = 0.obs;
   final activeParking = Rxn<ParkingSession>();
@@ -425,5 +430,38 @@ class HomeController extends GetxController {
     settings.value = updated;
     await _storage.saveSettings(updated);
     Get.changeThemeMode(enabled ? ThemeMode.dark : ThemeMode.light);
+  }
+
+  void openLoginFromSettings() {
+    Get.toNamed(AppRoutes.login, arguments: {'fromSettings': true});
+  }
+
+  Future<void> updateUserProfile({
+    required String name,
+    required String defaultVehicle,
+    String? plateNumber,
+  }) async {
+    final result = await _auth.updateProfile(
+      name: name,
+      defaultVehicle: defaultVehicle,
+      plateNumber: plateNumber,
+    );
+    Get.snackbar(
+      result.success ? 'Profil disimpan' : 'Gagal menyimpan profil',
+      result.message,
+      snackPosition: SnackPosition.BOTTOM,
+      margin: const EdgeInsets.all(14),
+    );
+  }
+
+  Future<void> logout() async {
+    await _auth.logout();
+    Get.offAllNamed(AppRoutes.login);
+    Get.snackbar(
+      'Berhasil keluar',
+      'Data parkir dan riwayat lokal tetap tersimpan di perangkat ini.',
+      snackPosition: SnackPosition.BOTTOM,
+      margin: const EdgeInsets.all(14),
+    );
   }
 }
