@@ -82,4 +82,15 @@ class AppFormatters {
         .replaceAll(',', '.');
     return 'Rp $formatted';
   }
+
+  static String formatFileSize(int bytes) {
+    if (bytes < 0) return '0 B';
+    if (bytes < 1024) return '$bytes B';
+    if (bytes < 1024 * 1024) {
+      final kb = (bytes / 1024).round();
+      return '$kb KB';
+    }
+    final mb = (bytes / (1024 * 1024)).toStringAsFixed(1).replaceAll('.', ',');
+    return '$mb MB';
+  }
 }
