@@ -13,12 +13,17 @@ import 'package:parkir_mana/app/data/services/auth_service.dart';
 import 'package:parkir_mana/app/data/services/geocoding_api_service.dart';
 import 'package:parkir_mana/app/data/services/location_service.dart';
 import 'package:parkir_mana/app/data/services/notification_service.dart';
+import 'package:parkir_mana/app/data/services/photo_service.dart';
 import 'package:parkir_mana/app/data/services/storage_service.dart';
 import 'package:parkir_mana/app/data/services/weather_api_service.dart';
 import 'package:parkir_mana/app/modules/auth/login_controller.dart';
 import 'package:parkir_mana/app/modules/auth/login_view.dart';
 import 'package:parkir_mana/app/modules/auth/register_controller.dart';
 import 'package:parkir_mana/app/modules/auth/register_view.dart';
+import 'package:parkir_mana/app/modules/history/history_controller.dart';
+import 'package:parkir_mana/app/modules/history/history_view.dart';
+import 'package:parkir_mana/app/modules/settings/settings_controller.dart';
+import 'package:parkir_mana/app/modules/settings/settings_view.dart';
 import 'package:parkir_mana/app/routes/app_pages.dart';
 import 'package:parkir_mana/app/routes/app_routes.dart';
 import 'package:parkir_mana/app/theme/app_theme.dart';
@@ -29,6 +34,7 @@ class _InMemoryStorageService extends StorageService {
   AppSettings _settings = const AppSettings();
   List<UserAccount> _users = [];
   UserAccount? _currentUser;
+  List<ParkingSession> _history = [];
 
   @override
   AppSettings getSettings() => _settings;
@@ -36,6 +42,14 @@ class _InMemoryStorageService extends StorageService {
   @override
   Future<void> saveSettings(AppSettings settings) async {
     _settings = settings;
+  }
+
+  @override
+  List<ParkingSession> getHistory() => List<ParkingSession>.from(_history);
+
+  @override
+  Future<void> saveHistory(List<ParkingSession> sessions) async {
+    _history = List<ParkingSession>.from(sessions);
   }
 
   @override
@@ -58,6 +72,26 @@ class _InMemoryStorageService extends StorageService {
   Future<void> clearCurrentUser() async {
     _currentUser = null;
   }
+}
+
+class _FakePhotoService extends PhotoService {
+  final deletedPaths = <String>[];
+  PhotoStorageSummary summary =
+      const PhotoStorageSummary(photoCount: 2, totalBytes: 245760);
+
+  @override
+  Future<void> deletePhoto(String? path) async {
+    if (path != null && path.isNotEmpty) {
+      deletedPaths.add(path);
+    }
+  }
+
+  @override
+  Future<PhotoStorageSummary> getStorageSummary() async => summary;
+
+  @override
+  Future<int?> getPhotoSizeBytes(String? path) async =>
+      path != null && path.isNotEmpty ? 122880 : null;
 }
 
 void main() {
@@ -479,6 +513,219 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Konfirmasi kata sandi belum cocok.'), findsOneWidget);
+    });
+  });
+
+  group('Session 5 History, Settings, & Final Polish', () {
+    tearDown(Get.reset);
+
+    test('AppFormatters formats file sizes accurately', () {
+      expect(AppFormatters.formatFileSize(0), '0 B');
+      expect(AppFormatters.formatFileSize(850), '850 B');
+      expect(AppFormatters.formatFileSize(145 * 1024), '145 KB');
+      expect(AppFormatters.formatFileSize(1572864), '1,5 MB');
+    });
+
+    test('AppPages registers complete PRD and auth route set', () {
+      final names = AppPages.routes.map((page) => page.name).toSet();
+      expect(
+        names,
+        containsAll([
+          AppRoutes.splash,
+          AppRoutes.login,
+          AppRoutes.register,
+          AppRoutes.home,
+          AppRoutes.save,
+          AppRoutes.map,
+          AppRoutes.photo,
+          AppRoutes.history,
+          AppRoutes.historyDetail,
+          AppRoutes.settings,
+        ]),
+      );
+    });
+
+    test('HistoryController filters via GetX debounce and deletes photo file',
+        () async {
+      final storage = _InMemoryStorageService();
+      final photoService = _FakePhotoService();
+      final now = DateTime(2026, 12, 1, 10, 0);
+
+      final s1 = ParkingSession(
+        id: '1001',
+        latitude: -7.78288,
+        longitude: 110.36708,
+        photoPath: '/app/parking_photos/1001.jpg',
+        address: 'Plaza Ambarrukmo, Sleman',
+        note: 'Basement B2 Pilar D12',
+        vehicleType: 'mobil',
+        startAt: now,
+        finishedAt: now.add(const Duration(hours: 2)),
+        estimatedFee: 8000,
+        status: 'finished',
+      );
+      final s2 = ParkingSession(
+        id: '1002',
+        latitude: -7.79558,
+        longitude: 110.36949,
+        photoPath: '/app/parking_photos/1002.jpg',
+        address: 'Malioboro Mall, Yogyakarta',
+        note: 'Outdoor Dekat Pintu Utara',
+        vehicleType: 'motor',
+        startAt: now.add(const Duration(hours: 3)),
+        finishedAt: now.add(const Duration(hours: 4)),
+        estimatedFee: 3000,
+        status: 'finished',
+      );
+      await storage.saveHistory([s1, s2]);
+
+      final controller = HistoryController(
+        storage: storage,
+        photoService: photoService,
+        debounceDuration: const Duration(milliseconds: 50),
+      );
+      controller.onInit();
+
+      expect(controller.filteredSessions.length, 2);
+
+      // Typing should wait for debounce before updating filtered list
+      controller.onSearchChanged('malioboro');
+      expect(controller.filteredSessions.length, 2);
+
+      await Future<void>.delayed(const Duration(milliseconds: 90));
+      expect(controller.filteredSessions.length, 1);
+      expect(controller.filteredSessions.first.id, '1002');
+
+      controller.clearSearch();
+      expect(controller.filteredSessions.length, 2);
+
+      // Deleting session removes both storage record and local photo file
+      await controller.deleteSession(s1, showFeedback: false);
+      expect(controller.sessions.length, 1);
+      expect(storage.getHistory().length, 1);
+      expect(photoService.deletedPaths, ['/app/parking_photos/1001.jpg']);
+
+      controller.onClose();
+    });
+
+    test('SettingsController persists reminder, duration, rates, and dark mode',
+        () async {
+      final storage = _InMemoryStorageService();
+      final photoService = _FakePhotoService();
+      final auth = AuthService(storage: storage);
+      AppSettings? latestCallback;
+
+      final controller = SettingsController(
+        storage: storage,
+        photoService: photoService,
+        authService: auth,
+        onSettingsChanged: (updated) => latestCallback = updated,
+      );
+      controller.onInit();
+      await Future<void>.delayed(Duration.zero);
+
+      expect(controller.photoCount.value, 2);
+      expect(controller.photoTotalBytes.value, 245760);
+
+      await controller.setReminderMinutes(15);
+      await controller.setDefaultDurationMinutes(60);
+      await controller.setDarkMode(true);
+      await controller.updateParkingRates(
+        motorFirstHourRate: 4000,
+        motorNextHourRate: 2500,
+        carFirstHourRate: 6000,
+        carNextHourRate: 3500,
+      );
+
+      final saved = storage.getSettings();
+      expect(saved.reminderMinutes, 15);
+      expect(saved.defaultDurationMinutes, 60);
+      expect(saved.isDarkMode, isTrue);
+      expect(saved.motorFirstHourRate, 4000);
+      expect(saved.carNextHourRate, 3500);
+      expect(latestCallback?.motorFirstHourRate, 4000);
+    });
+
+    testWidgets('HistoryView shows empty state and search results cleanly',
+        (tester) async {
+      final storage = _InMemoryStorageService();
+      final photoService = _FakePhotoService();
+      final historyCtrl = HistoryController(
+        storage: storage,
+        photoService: photoService,
+        debounceDuration: const Duration(milliseconds: 50),
+      );
+      Get.put<StorageService>(storage);
+      Get.put<PhotoService>(photoService);
+      Get.put<HistoryController>(historyCtrl);
+
+      await tester.pumpWidget(
+        GetMaterialApp(
+          theme: AppTheme.light,
+          home: const HistoryView(),
+        ),
+      );
+
+      expect(find.text('Riwayat masih kosong'), findsOneWidget);
+
+      await storage.saveHistory([
+        ParkingSession(
+          id: '2001',
+          latitude: -7.78,
+          longitude: 110.36,
+          note: 'Lantai 2 Dekat Lift',
+          address: 'Hartono Mall, Sleman',
+          vehicleType: 'mobil',
+          startAt: DateTime(2026, 12, 1, 9, 0),
+          finishedAt: DateTime(2026, 12, 1, 10, 30),
+          estimatedFee: 8000,
+          status: 'finished',
+        ),
+      ]);
+      historyCtrl.loadHistory();
+      await tester.pumpAndSettle();
+
+      expect(find.text('1 sesi'), findsOneWidget);
+      expect(find.text('Lantai 2 Dekat Lift'), findsOneWidget);
+      expect(find.text('Rp 8.000'), findsOneWidget);
+    });
+
+    testWidgets('SettingsView renders chips, rates, and local photo summary',
+        (tester) async {
+      final storage = _InMemoryStorageService();
+      final photoService = _FakePhotoService();
+      final auth = AuthService(storage: storage);
+      await auth.loginAsGuest();
+
+      Get.put<StorageService>(storage);
+      Get.put<PhotoService>(photoService);
+      Get.put<AuthService>(auth);
+      Get.put<SettingsController>(
+        SettingsController(
+          storage: storage,
+          photoService: photoService,
+          authService: auth,
+        ),
+      );
+
+      await tester.pumpWidget(
+        GetMaterialApp(
+          theme: AppTheme.light,
+          home: const SettingsView(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Mode Tamu'), findsOneWidget);
+      expect(find.text('Pengingat dan Timer'), findsOneWidget);
+      expect(find.text('10 mnt'), findsOneWidget);
+      expect(find.text('2 jam'), findsOneWidget);
+
+      await tester.scrollUntilVisible(
+        find.text('Penyimpanan Lokal'),
+        250,
+      );
+      expect(find.text('2 foto tersimpan (240 KB)'), findsOneWidget);
     });
   });
 }
