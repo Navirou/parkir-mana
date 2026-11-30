@@ -7,6 +7,7 @@ import 'package:parkir_mana/app/data/models/app_settings.dart';
 import 'package:parkir_mana/app/data/models/parking_session.dart';
 import 'package:parkir_mana/app/data/models/weather_info.dart';
 import 'package:parkir_mana/app/data/services/geocoding_api_service.dart';
+import 'package:parkir_mana/app/data/services/location_service.dart';
 import 'package:parkir_mana/app/data/services/notification_service.dart';
 import 'package:parkir_mana/app/data/services/photo_service.dart';
 import 'package:parkir_mana/app/data/services/storage_service.dart';
@@ -21,6 +22,7 @@ class HomeController extends GetxController {
       Get.find<NotificationService>();
   final GeocodingApiService _geocodingApi = Get.find<GeocodingApiService>();
   final WeatherApiService _weatherApi = Get.find<WeatherApiService>();
+  final LocationService _locationService = Get.find<LocationService>();
 
   final currentTabIndex = 0.obs;
   final activeParking = Rxn<ParkingSession>();
@@ -28,6 +30,7 @@ class HomeController extends GetxController {
   final settings = const AppSettings().obs;
   final weather = Rxn<WeatherInfo>();
   final isLoadingMetadata = false.obs;
+  final isFetchingLocation = false.obs;
   final nowTick = DateTime.now().obs;
 
   Timer? _ticker;
@@ -75,7 +78,28 @@ class HomeController extends GetxController {
   }
 
   Future<void> openSaveParking() async {
-    final result = await Get.toNamed(AppRoutes.save);
+    if (isFetchingLocation.value) return;
+
+    isFetchingLocation.value = true;
+    LocationFetchResult gpsResult;
+    try {
+      gpsResult = await _locationService.getCurrentLocation();
+    } finally {
+      isFetchingLocation.value = false;
+    }
+
+    Map<String, dynamic>? routeArgs;
+    if (gpsResult.isSuccess) {
+      routeArgs = {
+        'latitude': gpsResult.position!.latitude,
+        'longitude': gpsResult.position!.longitude,
+      };
+    } else {
+      final proceedFallback = await _handleLocationIssue(gpsResult.status);
+      if (!proceedFallback) return;
+    }
+
+    final result = await Get.toNamed(AppRoutes.save, arguments: routeArgs);
 
     ParkingSession? session;
     var notificationPermitted = true;
@@ -111,6 +135,79 @@ class HomeController extends GetxController {
     }
 
     unawaited(refreshAddressAndWeather(showFeedback: false));
+  }
+
+  Future<bool> _handleLocationIssue(LocationReadinessStatus status) async {
+    if (status == LocationReadinessStatus.serviceDisabled) {
+      await Get.dialog<void>(
+        AlertDialog(
+          title: const Text('GPS tidak aktif'),
+          content: const Text(
+            'Aktifkan layanan lokasi (GPS) di perangkat agar koordinat parkir dapat dikunci dengan akurat.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: Get.back,
+              child: const Text('Tutup'),
+            ),
+            FilledButton(
+              onPressed: () {
+                Get.back();
+                _locationService.openLocationSettings();
+              },
+              child: const Text('Pengaturan Lokasi'),
+            ),
+          ],
+        ),
+      );
+      return false;
+    }
+
+    if (status == LocationReadinessStatus.permissionDenied ||
+        status == LocationReadinessStatus.permissionDeniedForever) {
+      await Get.dialog<void>(
+        AlertDialog(
+          title: const Text('Izin lokasi diperlukan'),
+          content: const Text(
+            'ParkirMana memerlukan akses lokasi untuk mencatat titik parkir dan mengarahkan Anda kembali ke kendaraan.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: Get.back,
+              child: const Text('Batal'),
+            ),
+            FilledButton(
+              onPressed: () {
+                Get.back();
+                _locationService.openAppSettings();
+              },
+              child: const Text('Pengaturan Aplikasi'),
+            ),
+          ],
+        ),
+      );
+      return false;
+    }
+
+    final proceed = await Get.dialog<bool>(
+      AlertDialog(
+        title: const Text('Sinyal GPS belum terkunci'),
+        content: const Text(
+          'Koordinat GPS gagal diambil (misalnya di area basement). Anda bisa tetap lanjut menyimpan foto dan catatan lokasi.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Get.back(result: false),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            onPressed: () => Get.back(result: true),
+            child: const Text('Tetap Lanjut'),
+          ),
+        ],
+      ),
+    );
+    return proceed ?? false;
   }
 
   Future<void> refreshAddressAndWeather({bool showFeedback = true}) async {

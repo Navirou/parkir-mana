@@ -129,7 +129,7 @@ class SaveParkingView extends GetView<SaveParkingController> {
                               Text(
                                 controller.hasLiveGps.value
                                     ? 'Koordinat GPS terkunci'
-                                    : 'Koordinat siap (GPS live dihubungkan di Sesi 4)',
+                                    : 'Koordinat cadangan — ketuk muat ulang untuk kunci GPS',
                                 style: TextStyle(
                                   fontSize: 12,
                                   color: semantic.inkMuted,
@@ -137,6 +137,19 @@ class SaveParkingView extends GetView<SaveParkingController> {
                               ),
                             ],
                           ),
+                        ),
+                        IconButton(
+                          onPressed: controller.isRefreshingGps.value
+                              ? null
+                              : controller.refreshGpsLocation,
+                          tooltip: 'Ambil ulang koordinat GPS',
+                          icon: controller.isRefreshingGps.value
+                              ? const SizedBox(
+                                  width: 16,
+                                  height: 16,
+                                  child: CircularProgressIndicator(strokeWidth: 2),
+                                )
+                              : const Icon(Icons.refresh_rounded, size: 20),
                         ),
                       ],
                     ),

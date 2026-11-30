@@ -433,6 +433,7 @@ class _BerandaTab extends StatelessWidget {
         final now = controller.nowTick.value;
         final weather = controller.weather.value;
         final isLoadingMeta = controller.isLoadingMetadata.value;
+        final isFetchingGps = controller.isFetchingLocation.value;
 
         if (active != null) {
           return ListView(
@@ -481,8 +482,15 @@ class _BerandaTab extends StatelessWidget {
                     ),
                     const SizedBox(width: 12),
                     FilledButton.tonal(
-                      onPressed: controller.openSaveParking,
-                      child: const Text('Simpan Baru'),
+                      onPressed:
+                          isFetchingGps ? null : controller.openSaveParking,
+                      child: isFetchingGps
+                          ? const SizedBox(
+                              width: 16,
+                              height: 16,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Text('Simpan Baru'),
                     ),
                   ],
                 ),
@@ -532,9 +540,23 @@ class _BerandaTab extends StatelessWidget {
                     SizedBox(
                       width: double.infinity,
                       child: FilledButton.icon(
-                        onPressed: controller.openSaveParking,
-                        icon: const Icon(Icons.location_on_outlined, size: 20),
-                        label: const Text('Simpan Lokasi Parkir'),
+                        onPressed:
+                            isFetchingGps ? null : controller.openSaveParking,
+                        icon: isFetchingGps
+                            ? const SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: Colors.white,
+                                ),
+                              )
+                            : const Icon(Icons.location_on_outlined, size: 20),
+                        label: Text(
+                          isFetchingGps
+                              ? 'Mengambil posisi GPS...'
+                              : 'Simpan Lokasi Parkir',
+                        ),
                       ),
                     ),
                   ],

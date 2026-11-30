@@ -3,6 +3,7 @@ import 'package:get/get.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:parkir_mana/app/data/models/app_settings.dart';
 import 'package:parkir_mana/app/data/models/parking_session.dart';
+import 'package:parkir_mana/app/data/services/location_service.dart';
 import 'package:parkir_mana/app/data/services/notification_service.dart';
 import 'package:parkir_mana/app/data/services/photo_service.dart';
 import 'package:parkir_mana/app/data/services/storage_service.dart';
@@ -22,6 +23,7 @@ class SaveParkingController extends GetxController {
   final PhotoService _photoService = Get.find<PhotoService>();
   final NotificationService _notificationService =
       Get.find<NotificationService>();
+  final LocationService _locationService = Get.find<LocationService>();
 
   final noteController = TextEditingController();
   final customDurationController = TextEditingController(text: '90');
@@ -33,6 +35,7 @@ class SaveParkingController extends GetxController {
   final latitude = (-7.78288).obs;
   final longitude = 110.36708.obs;
   final hasLiveGps = false.obs;
+  final isRefreshingGps = false.obs;
   final isSaving = false.obs;
 
   late AppSettings settings;
@@ -97,6 +100,28 @@ class SaveParkingController extends GetxController {
 
   void removePhoto() {
     photoPath.value = null;
+  }
+
+  Future<void> refreshGpsLocation() async {
+    if (isRefreshingGps.value) return;
+    isRefreshingGps.value = true;
+    try {
+      final result = await _locationService.getCurrentLocation();
+      if (result.isSuccess) {
+        latitude.value = result.position!.latitude;
+        longitude.value = result.position!.longitude;
+        hasLiveGps.value = true;
+      } else {
+        Get.snackbar(
+          'GPS belum terkunci',
+          'Pastikan GPS dan izin lokasi aktif, lalu coba lagi.',
+          snackPosition: SnackPosition.BOTTOM,
+          margin: const EdgeInsets.all(14),
+        );
+      }
+    } finally {
+      isRefreshingGps.value = false;
+    }
   }
 
   void selectVehicle(String type) {
