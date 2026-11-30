@@ -1,4 +1,5 @@
 import 'package:get/get.dart';
+import 'package:parkir_mana/app/data/services/auth_service.dart';
 import 'package:parkir_mana/app/data/services/geocoding_api_service.dart';
 import 'package:parkir_mana/app/data/services/location_service.dart';
 import 'package:parkir_mana/app/data/services/notification_service.dart';
@@ -11,6 +12,9 @@ class InitialBinding extends Bindings {
   void dependencies() {
     if (!Get.isRegistered<StorageService>()) {
       Get.put(StorageService(), permanent: true);
+    }
+    if (!Get.isRegistered<AuthService>()) {
+      Get.put(AuthService(), permanent: true);
     }
     if (!Get.isRegistered<PhotoService>()) {
       Get.put(PhotoService(), permanent: true);

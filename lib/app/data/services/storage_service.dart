@@ -2,11 +2,14 @@ import 'package:get/get.dart';
 import 'package:get_storage/get_storage.dart';
 import 'package:parkir_mana/app/data/models/app_settings.dart';
 import 'package:parkir_mana/app/data/models/parking_session.dart';
+import 'package:parkir_mana/app/data/models/user_account.dart';
 
 class StorageService extends GetxService {
   static const activeParkingKey = 'active_parking';
   static const parkingHistoryKey = 'parking_history';
   static const appSettingsKey = 'app_settings';
+  static const registeredUsersKey = 'registered_users';
+  static const currentUserKey = 'current_user';
 
   late final GetStorage _box;
 
@@ -60,5 +63,35 @@ class StorageService extends GetxService {
 
   Future<void> saveSettings(AppSettings settings) {
     return _box.write(appSettingsKey, settings.toJson());
+  }
+
+  List<UserAccount> getRegisteredUsers() {
+    final rawList = _box.read<List<dynamic>>(registeredUsersKey);
+    if (rawList == null) return [];
+    return rawList
+        .whereType<Map>()
+        .map((e) => UserAccount.fromJson(Map<String, dynamic>.from(e)))
+        .toList();
+  }
+
+  Future<void> saveRegisteredUsers(List<UserAccount> users) {
+    return _box.write(
+      registeredUsersKey,
+      users.map((e) => e.toJson()).toList(),
+    );
+  }
+
+  UserAccount? getCurrentUser() {
+    final raw = _box.read<Map<String, dynamic>>(currentUserKey);
+    if (raw == null) return null;
+    return UserAccount.fromJson(Map<String, dynamic>.from(raw));
+  }
+
+  Future<void> saveCurrentUser(UserAccount user) {
+    return _box.write(currentUserKey, user.toJson());
+  }
+
+  Future<void> clearCurrentUser() {
+    return _box.remove(currentUserKey);
   }
 }
