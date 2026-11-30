@@ -1,4 +1,7 @@
 import 'package:get/get.dart';
+import 'package:parkir_mana/app/modules/auth/auth_binding.dart';
+import 'package:parkir_mana/app/modules/auth/login_view.dart';
+import 'package:parkir_mana/app/modules/auth/register_view.dart';
 import 'package:parkir_mana/app/modules/home/home_binding.dart';
 import 'package:parkir_mana/app/modules/home/home_view.dart';
 import 'package:parkir_mana/app/modules/map/nav_map_binding.dart';
@@ -20,6 +23,16 @@ class AppPages {
       name: AppRoutes.splash,
       page: () => const SplashView(),
       binding: SplashBinding(),
+    ),
+    GetPage(
+      name: AppRoutes.login,
+      page: () => const LoginView(),
+      binding: LoginBinding(),
+    ),
+    GetPage(
+      name: AppRoutes.register,
+      page: () => const RegisterView(),
+      binding: RegisterBinding(),
     ),
     GetPage(
       name: AppRoutes.home,
