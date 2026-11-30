@@ -8,6 +8,7 @@ import 'package:parkir_mana/app/data/models/app_settings.dart';
 import 'package:parkir_mana/app/data/models/parking_session.dart';
 import 'package:parkir_mana/app/data/models/weather_info.dart';
 import 'package:parkir_mana/app/data/services/geocoding_api_service.dart';
+import 'package:parkir_mana/app/data/services/location_service.dart';
 import 'package:parkir_mana/app/data/services/notification_service.dart';
 import 'package:parkir_mana/app/data/services/weather_api_service.dart';
 import 'package:parkir_mana/app/theme/app_theme.dart';
@@ -221,6 +222,41 @@ void main() {
 
       expect(find.text('29°C, 20%'), findsOneWidget);
       expect(find.byIcon(Icons.wb_sunny_outlined), findsOneWidget);
+    });
+  });
+
+  group('Session 4 LocationService calculations', () {
+    test('calculates distance, normalized bearing, and nearby threshold', () {
+      final locationService = LocationService();
+
+      final sameSpot = locationService.distanceBetween(
+        startLat: -7.78288,
+        startLon: 110.36708,
+        endLat: -7.78288,
+        endLon: 110.36708,
+      );
+      expect(sameSpot, 0);
+      expect(locationService.isNearby(sameSpot), isTrue);
+      expect(locationService.isNearby(14.9), isTrue);
+      expect(locationService.isNearby(15.0), isFalse);
+
+      // Moving east should yield bearing ~90 degrees
+      final eastBearing = locationService.bearingBetween(
+        startLat: -7.78288,
+        startLon: 110.36708,
+        endLat: -7.78288,
+        endLon: 110.36808,
+      );
+      expect(eastBearing, inInclusiveRange(85.0, 95.0));
+
+      // Moving west should normalize into 265..275 (not negative -90)
+      final westBearing = locationService.bearingBetween(
+        startLat: -7.78288,
+        startLon: 110.36808,
+        endLat: -7.78288,
+        endLon: 110.36708,
+      );
+      expect(westBearing, inInclusiveRange(265.0, 275.0));
     });
   });
 }

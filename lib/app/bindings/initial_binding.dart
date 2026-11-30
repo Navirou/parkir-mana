@@ -1,5 +1,6 @@
 import 'package:get/get.dart';
 import 'package:parkir_mana/app/data/services/geocoding_api_service.dart';
+import 'package:parkir_mana/app/data/services/location_service.dart';
 import 'package:parkir_mana/app/data/services/notification_service.dart';
 import 'package:parkir_mana/app/data/services/photo_service.dart';
 import 'package:parkir_mana/app/data/services/storage_service.dart';
@@ -22,6 +23,9 @@ class InitialBinding extends Bindings {
     }
     if (!Get.isRegistered<WeatherApiService>()) {
       Get.put(WeatherApiService(), permanent: true);
+    }
+    if (!Get.isRegistered<LocationService>()) {
+      Get.put(LocationService(), permanent: true);
     }
   }
 }
