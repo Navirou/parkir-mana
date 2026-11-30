@@ -6,7 +6,7 @@ plugins {
 
 android {
     namespace = "com.parkirmana.parkir_mana"
-    compileSdk = flutter.compileSdkVersion
+    compileSdk = 37
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
