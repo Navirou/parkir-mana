@@ -287,6 +287,12 @@ class HomeController extends GetxController {
     );
   }
 
+  void openMap() {
+    final active = activeParking.value;
+    if (active == null) return;
+    Get.toNamed(AppRoutes.map, arguments: active);
+  }
+
   Future<void> extendParking(int extraMinutes) async {
     final current = activeParking.value;
     if (current == null) return;

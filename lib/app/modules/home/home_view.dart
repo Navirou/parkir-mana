@@ -327,14 +327,7 @@ class HomeView extends GetView<HomeController> {
           children: [
             _BerandaTab(
               controller: controller,
-              onOpenMap: () {
-                Get.snackbar(
-                  'Sesi 4',
-                  'Halaman Peta Navigasi & GPS real-time akan diaktifkan di Sesi 4.',
-                  snackPosition: SnackPosition.BOTTOM,
-                  margin: const EdgeInsets.all(14),
-                );
-              },
+              onOpenMap: controller.openMap,
               onExtend: () => _showExtendSheet(context),
               onEdit: (session) => _showEditSessionSheet(context, session),
               onFinish: () => _confirmFinishParking(context),

@@ -11,6 +11,8 @@ import 'package:parkir_mana/app/data/services/geocoding_api_service.dart';
 import 'package:parkir_mana/app/data/services/location_service.dart';
 import 'package:parkir_mana/app/data/services/notification_service.dart';
 import 'package:parkir_mana/app/data/services/weather_api_service.dart';
+import 'package:parkir_mana/app/routes/app_pages.dart';
+import 'package:parkir_mana/app/routes/app_routes.dart';
 import 'package:parkir_mana/app/theme/app_theme.dart';
 import 'package:parkir_mana/app/widgets/weather_chip.dart';
 import 'package:parkir_mana/utils/formatters.dart';
@@ -257,6 +259,13 @@ void main() {
         endLon: 110.36708,
       );
       expect(westBearing, inInclusiveRange(265.0, 275.0));
+    });
+
+    test('AppPages registers navigation map route', () {
+      expect(
+        AppPages.routes.any((page) => page.name == AppRoutes.map),
+        isTrue,
+      );
     });
   });
 }

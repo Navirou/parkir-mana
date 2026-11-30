@@ -1,6 +1,8 @@
 import 'package:get/get.dart';
 import 'package:parkir_mana/app/modules/home/home_binding.dart';
 import 'package:parkir_mana/app/modules/home/home_view.dart';
+import 'package:parkir_mana/app/modules/map/nav_map_binding.dart';
+import 'package:parkir_mana/app/modules/map/nav_map_view.dart';
 import 'package:parkir_mana/app/modules/photo_viewer/photo_viewer_view.dart';
 import 'package:parkir_mana/app/modules/save_parking/save_parking_binding.dart';
 import 'package:parkir_mana/app/modules/save_parking/save_parking_view.dart';
@@ -28,6 +30,11 @@ class AppPages {
       name: AppRoutes.save,
       page: () => const SaveParkingView(),
       binding: SaveParkingBinding(),
+    ),
+    GetPage(
+      name: AppRoutes.map,
+      page: () => const NavMapView(),
+      binding: NavMapBinding(),
     ),
     GetPage(
       name: AppRoutes.photo,
