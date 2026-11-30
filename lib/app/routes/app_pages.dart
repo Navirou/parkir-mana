@@ -1,6 +1,7 @@
 import 'package:get/get.dart';
 import 'package:parkir_mana/app/modules/home/home_binding.dart';
 import 'package:parkir_mana/app/modules/home/home_view.dart';
+import 'package:parkir_mana/app/modules/photo_viewer/photo_viewer_view.dart';
 import 'package:parkir_mana/app/modules/splash/splash_binding.dart';
 import 'package:parkir_mana/app/modules/splash/splash_view.dart';
 import 'package:parkir_mana/app/routes/app_routes.dart';
@@ -20,6 +21,10 @@ class AppPages {
       name: AppRoutes.home,
       page: () => const HomeView(),
       binding: HomeBinding(),
+    ),
+    GetPage(
+      name: AppRoutes.photo,
+      page: () => const PhotoViewerView(),
     ),
   ];
 }
