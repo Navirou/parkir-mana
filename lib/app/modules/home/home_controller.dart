@@ -14,6 +14,8 @@ import 'package:parkir_mana/app/data/services/notification_service.dart';
 import 'package:parkir_mana/app/data/services/photo_service.dart';
 import 'package:parkir_mana/app/data/services/storage_service.dart';
 import 'package:parkir_mana/app/data/services/weather_api_service.dart';
+import 'package:parkir_mana/app/modules/history/history_controller.dart';
+import 'package:parkir_mana/app/modules/settings/settings_controller.dart';
 import 'package:parkir_mana/app/routes/app_routes.dart';
 import 'package:parkir_mana/utils/formatters.dart';
 
@@ -80,6 +82,28 @@ class HomeController extends GetxController {
 
   void changeTab(int index) {
     currentTabIndex.value = index;
+    if (index == 1 && Get.isRegistered<HistoryController>()) {
+      Get.find<HistoryController>().loadHistory();
+    } else if (index == 2 && Get.isRegistered<SettingsController>()) {
+      unawaited(Get.find<SettingsController>().refreshStorageSummary());
+    }
+  }
+
+  void syncHistoryFromStorage() {
+    history.assignAll(_storage.getHistory());
+  }
+
+  void syncSettings(AppSettings updated) {
+    settings.value = updated;
+  }
+
+  void _refreshRelatedTabs() {
+    if (Get.isRegistered<HistoryController>()) {
+      Get.find<HistoryController>().loadHistory();
+    }
+    if (Get.isRegistered<SettingsController>()) {
+      unawaited(Get.find<SettingsController>().refreshStorageSummary());
+    }
   }
 
   Future<void> openSaveParking() async {
@@ -120,6 +144,7 @@ class HomeController extends GetxController {
     activeParking.value = session;
     weather.value = null;
     nowTick.value = DateTime.now();
+    _refreshRelatedTabs();
 
     if (session.hasTimer && !notificationPermitted) {
       Get.snackbar(
@@ -381,6 +406,7 @@ class HomeController extends GetxController {
     if (updated.hasTimer) {
       await _notificationService.scheduleParkingNotifications(updated);
     }
+    _refreshRelatedTabs();
 
     Get.snackbar(
       'Perubahan disimpan',
@@ -416,6 +442,7 @@ class HomeController extends GetxController {
     history.assignAll(updatedHistory);
     activeParking.value = null;
     weather.value = null;
+    _refreshRelatedTabs();
 
     Get.snackbar(
       'Parkir selesai',
@@ -425,43 +452,14 @@ class HomeController extends GetxController {
     );
   }
 
-  Future<void> toggleDarkMode(bool enabled) async {
-    final updated = settings.value.copyWith(isDarkMode: enabled);
-    settings.value = updated;
-    await _storage.saveSettings(updated);
-    Get.changeThemeMode(enabled ? ThemeMode.dark : ThemeMode.light);
-  }
-
-  void openLoginFromSettings() {
-    Get.toNamed(AppRoutes.login, arguments: {'fromSettings': true});
-  }
-
-  Future<void> updateUserProfile({
-    required String name,
-    required String defaultVehicle,
-    String? plateNumber,
-  }) async {
-    final result = await _auth.updateProfile(
-      name: name,
-      defaultVehicle: defaultVehicle,
-      plateNumber: plateNumber,
+  Future<void> openHistoryDetail(ParkingSession session) async {
+    final deleted = await Get.toNamed(
+      AppRoutes.historyDetail,
+      arguments: session,
     );
-    Get.snackbar(
-      result.success ? 'Profil disimpan' : 'Gagal menyimpan profil',
-      result.message,
-      snackPosition: SnackPosition.BOTTOM,
-      margin: const EdgeInsets.all(14),
-    );
-  }
-
-  Future<void> logout() async {
-    await _auth.logout();
-    Get.offAllNamed(AppRoutes.login);
-    Get.snackbar(
-      'Berhasil keluar',
-      'Data parkir dan riwayat lokal tetap tersimpan di perangkat ini.',
-      snackPosition: SnackPosition.BOTTOM,
-      margin: const EdgeInsets.all(14),
-    );
+    if (deleted == true) {
+      syncHistoryFromStorage();
+      _refreshRelatedTabs();
+    }
   }
 }

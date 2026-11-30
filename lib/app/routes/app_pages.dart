@@ -2,6 +2,9 @@ import 'package:get/get.dart';
 import 'package:parkir_mana/app/modules/auth/auth_binding.dart';
 import 'package:parkir_mana/app/modules/auth/login_view.dart';
 import 'package:parkir_mana/app/modules/auth/register_view.dart';
+import 'package:parkir_mana/app/modules/history/history_binding.dart';
+import 'package:parkir_mana/app/modules/history/history_detail_view.dart';
+import 'package:parkir_mana/app/modules/history/history_view.dart';
 import 'package:parkir_mana/app/modules/home/home_binding.dart';
 import 'package:parkir_mana/app/modules/home/home_view.dart';
 import 'package:parkir_mana/app/modules/map/nav_map_binding.dart';
@@ -9,6 +12,8 @@ import 'package:parkir_mana/app/modules/map/nav_map_view.dart';
 import 'package:parkir_mana/app/modules/photo_viewer/photo_viewer_view.dart';
 import 'package:parkir_mana/app/modules/save_parking/save_parking_binding.dart';
 import 'package:parkir_mana/app/modules/save_parking/save_parking_view.dart';
+import 'package:parkir_mana/app/modules/settings/settings_binding.dart';
+import 'package:parkir_mana/app/modules/settings/settings_view.dart';
 import 'package:parkir_mana/app/modules/splash/splash_binding.dart';
 import 'package:parkir_mana/app/modules/splash/splash_view.dart';
 import 'package:parkir_mana/app/routes/app_routes.dart';
@@ -52,6 +57,20 @@ class AppPages {
     GetPage(
       name: AppRoutes.photo,
       page: () => const PhotoViewerView(),
+    ),
+    GetPage(
+      name: AppRoutes.history,
+      page: () => const HistoryView(),
+      binding: HistoryBinding(),
+    ),
+    GetPage(
+      name: AppRoutes.historyDetail,
+      page: () => const HistoryDetailView(),
+    ),
+    GetPage(
+      name: AppRoutes.settings,
+      page: () => const SettingsView(),
+      binding: SettingsBinding(),
     ),
   ];
 }
