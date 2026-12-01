@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:parkir_mana/app/data/models/app_settings.dart';
 import 'package:parkir_mana/app/data/models/parking_session.dart';
 import 'package:parkir_mana/app/data/models/user_account.dart';
@@ -27,6 +28,7 @@ import 'package:parkir_mana/app/modules/settings/settings_view.dart';
 import 'package:parkir_mana/app/routes/app_pages.dart';
 import 'package:parkir_mana/app/routes/app_routes.dart';
 import 'package:parkir_mana/app/theme/app_theme.dart';
+import 'package:parkir_mana/app/widgets/mini_live_parking_card.dart';
 import 'package:parkir_mana/app/widgets/weather_chip.dart';
 import 'package:parkir_mana/utils/formatters.dart';
 
@@ -726,6 +728,75 @@ void main() {
         250,
       );
       expect(find.text('2 foto tersimpan (240 KB)'), findsOneWidget);
+    });
+
+    testWidgets(
+        'MiniLiveParkingCard shows fallback permission state and live GPS state',
+        (tester) async {
+      var saveTapped = false;
+      var refreshTapped = false;
+
+      // Fallback state when GPS permission is not granted yet (tested at narrow 360px phone width)
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: Scaffold(
+            body: Center(
+              child: SizedBox(
+                width: 328,
+                child: SingleChildScrollView(
+                  child: MiniLiveParkingCard(
+                    previewPosition: null,
+                    previewAddress: null,
+                    locationStatus: LocationReadinessStatus.permissionDenied,
+                    isLoadingPreview: false,
+                    isSavingNavigation: false,
+                    onSaveParking: () => saveTapped = true,
+                    onRefreshLocation: () => refreshTapped = true,
+                    enableLiveTiles: false,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      expect(find.text('Izin lokasi belum aktif'), findsOneWidget);
+      expect(find.text('Aktifkan Lokasi'), findsOneWidget);
+
+      await tester.tap(find.text('Aktifkan Lokasi'));
+      expect(refreshTapped, isTrue);
+
+      await tester.ensureVisible(find.text('Simpan Lokasi Parkir'));
+      await tester.tap(find.text('Simpan Lokasi Parkir'));
+      expect(saveTapped, isTrue);
+
+      // Live GPS state with address (dark basement theme verification)
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.dark,
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: MiniLiveParkingCard(
+                previewPosition: const LatLng(-7.78288, 110.36708),
+                previewAddress: 'Plaza Ambarrukmo, Sleman',
+                locationStatus: LocationReadinessStatus.ready,
+                isLoadingPreview: false,
+                isSavingNavigation: false,
+                onSaveParking: () {},
+                onRefreshLocation: () {},
+                enableLiveTiles: false,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      expect(find.text('Posisi GPS siap'), findsOneWidget);
+      expect(find.text('Plaza Ambarrukmo, Sleman'), findsOneWidget);
+      expect(find.text('-7.78288, 110.36708'), findsOneWidget);
     });
   });
 }
