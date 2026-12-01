@@ -10,5 +10,6 @@ class AppRoutes {
   static const photo = '/photo';
   static const history = '/history';
   static const historyDetail = '/history/detail';
+  static const profile = '/profile';
   static const settings = '/settings';
 }

@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Luminous cobalt Liquid Glass base -->
+    <path android:pathData="M0,0 L108,0 L108,108 L0,108 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="0"
+                android:startY="0"
+                android:endX="108"
+                android:endY="108">
+                <item android:offset="0.0" android:color="#FF52A5FF" />
+                <item android:offset="0.52" android:color="#FF155DFC" />
+                <item android:offset="1.0" android:color="#FF0B3AA8" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Upper-left curved Liquid Glass specular reflection -->
+    <path android:pathData="M0,0 L108,0 L108,42 Q52,66 0,52 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="8"
+                android:startY="0"
+                android:endX="82"
+                android:endY="64">
+                <item android:offset="0.0" android:color="#78FFFFFF" />
+                <item android:offset="0.55" android:color="#1CFFFFFF" />
+                <item android:offset="1.0" android:color="#00FFFFFF" />
+            </gradient>
+        </aapt:attr>
+    </path>
+</vector>

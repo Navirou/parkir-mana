@@ -2,6 +2,9 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:parkir_mana/app/theme/app_colors.dart';
+import 'package:parkir_mana/app/theme/app_tokens.dart';
+import 'package:parkir_mana/app/widgets/safe_local_image.dart';
 
 class PhotoViewerView extends StatefulWidget {
   const PhotoViewerView({super.key});
@@ -11,9 +14,12 @@ class PhotoViewerView extends StatefulWidget {
 }
 
 class _PhotoViewerViewState extends State<PhotoViewerView> {
+  static const double _minScale = 1.0;
+  static const double _maxScale = 4.0;
+
   final TransformationController _transformController =
       TransformationController();
-  double _currentScale = 1.0;
+  double _currentScale = _minScale;
 
   @override
   void dispose() {
@@ -22,10 +28,11 @@ class _PhotoViewerViewState extends State<PhotoViewerView> {
   }
 
   void _setScale(double nextScale) {
-    final clamped = nextScale.clamp(1.0, 4.0);
+    final clamped = nextScale.clamp(_minScale, _maxScale);
     setState(() {
       _currentScale = clamped;
-      if (clamped == 1.0) {
+      if (clamped <= _minScale + 0.01) {
+        _currentScale = _minScale;
         _transformController.value = Matrix4.identity();
       } else {
         _transformController.value = Matrix4.diagonal3Values(
@@ -39,6 +46,7 @@ class _PhotoViewerViewState extends State<PhotoViewerView> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     final args = (Get.arguments as Map<String, dynamic>?) ?? {};
     final photoPath = args['photoPath'] as String?;
     final note = (args['note'] as String?)?.trim();
@@ -47,52 +55,60 @@ class _PhotoViewerViewState extends State<PhotoViewerView> {
 
     final fileExists =
         photoPath != null && photoPath.isNotEmpty && File(photoPath).existsSync();
+    final canZoomOut = _currentScale > _minScale + 0.01;
+    final canZoomIn = _currentScale < _maxScale - 0.01;
+    final titleText =
+        (note != null && note.isNotEmpty) ? note : 'Foto lokasi parkir';
 
     return Scaffold(
-      backgroundColor: const Color(0xFF080B10),
+      backgroundColor: AppColors.photoCanvas,
       body: Stack(
         children: [
           Positioned.fill(
             child: fileExists
                 ? InteractiveViewer(
                     transformationController: _transformController,
-                    minScale: 1.0,
-                    maxScale: 4.0,
+                    minScale: _minScale,
+                    maxScale: _maxScale,
                     onInteractionEnd: (_) {
-                      final scale = _transformController.value.getMaxScaleOnAxis();
+                      final scale =
+                          _transformController.value.getMaxScaleOnAxis();
                       if (scale != _currentScale) {
-                        setState(() => _currentScale = scale.clamp(1.0, 4.0));
+                        setState(
+                          () => _currentScale = scale.clamp(_minScale, _maxScale),
+                        );
                       }
                     },
                     child: Center(
                       child: Hero(
                         tag: heroTag,
-                        child: Image.file(
-                          File(photoPath),
+                        child: SafeLocalImage(
+                          path: photoPath,
+                          semanticLabel: 'Foto layar penuh: $titleText',
                           fit: BoxFit.contain,
+                          fallbackIconSize: 48,
+                          darkFallback: true,
                         ),
                       ),
                     ),
                   )
-                : const Center(
+                : Center(
                     child: Padding(
-                      padding: EdgeInsets.all(24),
+                      padding: const EdgeInsets.all(AppSpacing.xxl),
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Icon(
-                            Icons.broken_image_outlined,
+                          const Icon(
+                            Icons.broken_image_rounded,
                             size: 48,
-                            color: Color(0xFF94A3B8),
+                            color: AppColors.photoMutedIcon,
                           ),
-                          SizedBox(height: 12),
+                          const SizedBox(height: AppSpacing.md),
                           Text(
                             'File foto tidak ditemukan di perangkat',
                             textAlign: TextAlign.center,
-                            style: TextStyle(
-                              color: Color(0xFFF1F5F9),
-                              fontSize: 15,
-                              fontWeight: FontWeight.w600,
+                            style: theme.textTheme.bodyLarge?.copyWith(
+                              color: AppColors.scrimInk,
                             ),
                           ),
                         ],
@@ -101,7 +117,7 @@ class _PhotoViewerViewState extends State<PhotoViewerView> {
                   ),
           ),
 
-          // Top bar with dark contrast scrim
+          // Top bar with solid-backed contrast scrim (>= 80% across entire text area: R-25)
           Positioned(
             top: 0,
             left: 0,
@@ -111,40 +127,39 @@ class _PhotoViewerViewState extends State<PhotoViewerView> {
                 gradient: LinearGradient(
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
+                  stops: [0.0, 0.78, 1.0],
                   colors: [
-                    Color(0xE0080B10),
-                    Color(0x00080B10),
+                    AppColors.scrimBarStrong,
+                    AppColors.scrimTextSafe,
+                    AppColors.scrimBarTransparent,
                   ],
                 ),
               ),
               child: SafeArea(
                 bottom: false,
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(4, 6, 16, 14),
+                  padding: const EdgeInsets.fromLTRB(4, 6, 16, 22),
                   child: Row(
                     children: [
                       IconButton(
                         onPressed: Get.back,
                         icon: const Icon(
                           Icons.arrow_back_rounded,
-                          color: Colors.white,
+                          color: AppColors.scrimInk,
                         ),
                         tooltip: 'Kembali',
                       ),
-                      const SizedBox(width: 4),
+                      const SizedBox(width: AppSpacing.xs),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              (note != null && note.isNotEmpty)
-                                  ? note
-                                  : 'Foto lokasi parkir',
+                              titleText,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 15,
+                              style: theme.textTheme.bodyLarge?.copyWith(
+                                color: AppColors.scrimInk,
                                 fontWeight: FontWeight.w700,
                               ),
                             ),
@@ -153,9 +168,8 @@ class _PhotoViewerViewState extends State<PhotoViewerView> {
                                 subtitle,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  color: Color(0xFFCBD5E1),
-                                  fontSize: 12,
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: AppColors.scrimInkMuted,
                                 ),
                               ),
                           ],
@@ -168,7 +182,7 @@ class _PhotoViewerViewState extends State<PhotoViewerView> {
             ),
           ),
 
-          // Bottom zoom controls
+          // Bottom zoom controls with >= 80% scrim, overflow protection, and bound disabled states
           if (fileExists)
             Positioned(
               left: 0,
@@ -179,32 +193,37 @@ class _PhotoViewerViewState extends State<PhotoViewerView> {
                   gradient: LinearGradient(
                     begin: Alignment.bottomCenter,
                     end: Alignment.topCenter,
+                    stops: [0.0, 0.78, 1.0],
                     colors: [
-                      Color(0xEB080B10),
-                      Color(0x00080B10),
+                      AppColors.scrimBarStrong,
+                      AppColors.scrimTextSafe,
+                      AppColors.scrimBarTransparent,
                     ],
                   ),
                 ),
                 child: SafeArea(
                   top: false,
                   child: Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
+                    padding: const EdgeInsets.fromLTRB(16, 22, 16, 16),
                     child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        const Text(
-                          'Cubit atau geser foto untuk zoom',
-                          style: TextStyle(
-                            color: Color(0xFFCBD5E1),
-                            fontSize: 12,
+                        Expanded(
+                          child: Text(
+                            'Cubit atau geser foto untuk zoom',
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: AppColors.scrimInkMuted,
+                            ),
                           ),
                         ),
+                        const SizedBox(width: AppSpacing.md),
                         Container(
                           decoration: BoxDecoration(
-                            color: const Color(0xE6171F2C),
-                            borderRadius: BorderRadius.circular(999),
+                            color: AppColors.scrimControlBg,
+                            borderRadius: AppRadii.brPill,
                             border: Border.all(
-                              color: Colors.white.withValues(alpha: 0.16),
+                              color: AppColors.scrimControlBorder,
                             ),
                           ),
                           padding: const EdgeInsets.symmetric(horizontal: 4),
@@ -212,34 +231,57 @@ class _PhotoViewerViewState extends State<PhotoViewerView> {
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               IconButton(
-                                onPressed: () => _setScale(_currentScale - 0.5),
-                                icon: const Icon(
+                                onPressed: canZoomOut
+                                    ? () => _setScale(_currentScale - 0.5)
+                                    : null,
+                                icon: Icon(
                                   Icons.remove_rounded,
-                                  color: Colors.white,
+                                  color: canZoomOut
+                                      ? AppColors.scrimInk
+                                      : AppColors.photoDisabledIcon,
                                   size: 20,
                                 ),
                                 tooltip: 'Perkecil',
                               ),
-                              SizedBox(
-                                width: 46,
-                                child: Text(
-                                  '${(_currentScale * 100).round()}%',
-                                  textAlign: TextAlign.center,
-                                  style: const TextStyle(
-                                    color: Color(0xFFF1F5F9),
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w700,
-                                    fontFeatures: [
-                                      FontFeature.tabularFigures(),
-                                    ],
+                              Tooltip(
+                                message: canZoomOut
+                                    ? 'Reset zoom ke 100%'
+                                    : 'Ukuran normal 100%',
+                                child: InkWell(
+                                  onTap: canZoomOut
+                                      ? () => _setScale(_minScale)
+                                      : null,
+                                  borderRadius: AppRadii.brXs,
+                                  child: ConstrainedBox(
+                                    constraints: const BoxConstraints(
+                                      minWidth: 46,
+                                      minHeight: AppBreakpoints.minTouchTarget,
+                                    ),
+                                    child: Center(
+                                      child: Text(
+                                        '${(_currentScale * 100).round()}%',
+                                        textAlign: TextAlign.center,
+                                        style: theme.textTheme.labelMedium
+                                            ?.copyWith(
+                                          color: AppColors.scrimInk,
+                                          fontFeatures: const [
+                                            FontFeature.tabularFigures(),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
                                   ),
                                 ),
                               ),
                               IconButton(
-                                onPressed: () => _setScale(_currentScale + 0.5),
-                                icon: const Icon(
+                                onPressed: canZoomIn
+                                    ? () => _setScale(_currentScale + 0.5)
+                                    : null,
+                                icon: Icon(
                                   Icons.add_rounded,
-                                  color: Colors.white,
+                                  color: canZoomIn
+                                      ? AppColors.scrimInk
+                                      : AppColors.photoDisabledIcon,
                                   size: 20,
                                 ),
                                 tooltip: 'Perbesar',

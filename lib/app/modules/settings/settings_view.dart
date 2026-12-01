@@ -2,380 +2,44 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:parkir_mana/app/data/models/app_settings.dart';
-import 'package:parkir_mana/app/data/models/user_account.dart';
 import 'package:parkir_mana/app/modules/settings/settings_controller.dart';
 import 'package:parkir_mana/app/theme/app_colors.dart';
+import 'package:parkir_mana/app/theme/app_tokens.dart';
+import 'package:parkir_mana/app/widgets/app_responsive_body.dart';
 import 'package:parkir_mana/utils/formatters.dart';
 
 class SettingsView extends GetView<SettingsController> {
   const SettingsView({super.key});
 
-  void _showEditProfileSheet(BuildContext context, UserAccount user) {
-    final nameController = TextEditingController(text: user.name);
-    final plateController = TextEditingController(text: user.plateNumber ?? '');
-    var selectedVehicle = user.defaultVehicle;
-
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      backgroundColor: Theme.of(context).colorScheme.surface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
-      ),
-      builder: (sheetCtx) {
-        return StatefulBuilder(
-          builder: (ctx, setModalState) {
-            final theme = Theme.of(ctx);
-            final semantic = ctx.semantic;
-
-            return SafeArea(
-              child: Padding(
-                padding: EdgeInsets.fromLTRB(
-                  16,
-                  0,
-                  16,
-                  MediaQuery.of(ctx).viewInsets.bottom + 18,
-                ),
-                child: SingleChildScrollView(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Edit profil',
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        'Kendaraan utama akan otomatis dipilih saat menyimpan lokasi parkir.',
-                        style: TextStyle(fontSize: 13, color: semantic.inkMuted),
-                      ),
-                      const SizedBox(height: 16),
-                      TextField(
-                        controller: nameController,
-                        textCapitalization: TextCapitalization.words,
-                        decoration: const InputDecoration(
-                          labelText: 'Nama lengkap',
-                          hintText: 'Mis. Ahmad Santosa',
-                        ),
-                      ),
-                      const SizedBox(height: 14),
-                      Text(
-                        'Kendaraan utama',
-                        style: theme.textTheme.labelLarge?.copyWith(
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      Wrap(
-                        spacing: 10,
-                        runSpacing: 8,
-                        children: [
-                          ChoiceChip(
-                            avatar: Icon(
-                              Icons.two_wheeler_rounded,
-                              size: 18,
-                              color: selectedVehicle == 'motor'
-                                  ? semantic.primaryTintInk
-                                  : semantic.inkMuted,
-                            ),
-                            label: const Text('Motor'),
-                            selected: selectedVehicle == 'motor',
-                            onSelected: (_) => setModalState(
-                              () => selectedVehicle = 'motor',
-                            ),
-                          ),
-                          ChoiceChip(
-                            avatar: Icon(
-                              Icons.directions_car_outlined,
-                              size: 18,
-                              color: selectedVehicle == 'mobil'
-                                  ? semantic.primaryTintInk
-                                  : semantic.inkMuted,
-                            ),
-                            label: const Text('Mobil'),
-                            selected: selectedVehicle == 'mobil',
-                            onSelected: (_) => setModalState(
-                              () => selectedVehicle = 'mobil',
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 14),
-                      TextField(
-                        controller: plateController,
-                        textCapitalization: TextCapitalization.characters,
-                        maxLength: 14,
-                        decoration: const InputDecoration(
-                          labelText: 'Nomor plat (opsional)',
-                          hintText: 'Mis. AB 1234 XY',
-                          counterText: '',
-                        ),
-                      ),
-                      const SizedBox(height: 18),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: OutlinedButton(
-                              onPressed: () => Navigator.of(sheetCtx).pop(),
-                              child: const Text('Batal'),
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: FilledButton(
-                              onPressed: () {
-                                final trimmed = nameController.text.trim();
-                                if (trimmed.length < 2) {
-                                  Get.snackbar(
-                                    'Nama terlalu pendek',
-                                    'Masukkan nama minimal 2 karakter.',
-                                    snackPosition: SnackPosition.BOTTOM,
-                                    margin: const EdgeInsets.all(14),
-                                  );
-                                  return;
-                                }
-                                Navigator.of(sheetCtx).pop();
-                                controller.updateUserProfile(
-                                  name: trimmed,
-                                  defaultVehicle: selectedVehicle,
-                                  plateNumber: plateController.text,
-                                );
-                              },
-                              child: const Text('Simpan'),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            );
-          },
-        );
-      },
-    ).whenComplete(() {
-      nameController.dispose();
-      plateController.dispose();
-    });
-  }
-
   void _showEditRatesSheet(BuildContext context, AppSettings current) {
-    final motorFirstCtrl =
-        TextEditingController(text: current.motorFirstHourRate.toString());
-    final motorNextCtrl =
-        TextEditingController(text: current.motorNextHourRate.toString());
-    final carFirstCtrl =
-        TextEditingController(text: current.carFirstHourRate.toString());
-    final carNextCtrl =
-        TextEditingController(text: current.carNextHourRate.toString());
-    final digitsOnly = [FilteringTextInputFormatter.digitsOnly];
-
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
       backgroundColor: Theme.of(context).colorScheme.surface,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadii.lg)),
       ),
-      builder: (sheetCtx) {
-        final theme = Theme.of(sheetCtx);
-        final semantic = sheetCtx.semantic;
-
-        return SafeArea(
-          child: Padding(
-            padding: EdgeInsets.fromLTRB(
-              16,
-              0,
-              16,
-              MediaQuery.of(sheetCtx).viewInsets.bottom + 18,
-            ),
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          'Atur tarif parkir lokal',
-                          style: theme.textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ),
-                      TextButton(
-                        onPressed: () {
-                          Navigator.of(sheetCtx).pop();
-                          controller.resetDefaultRates();
-                        },
-                        child: const Text('Reset Default'),
-                      ),
-                    ],
-                  ),
-                  Text(
-                    'Digunakan untuk menghitung estimasi biaya parkir secara offline di Beranda dan Riwayat.',
-                    style: TextStyle(fontSize: 13, color: semantic.inkMuted),
-                  ),
-                  const SizedBox(height: 16),
-                  Text(
-                    'Motor',
-                    style: theme.textTheme.labelLarge?.copyWith(
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          controller: motorFirstCtrl,
-                          keyboardType: TextInputType.number,
-                          inputFormatters: digitsOnly,
-                          decoration: const InputDecoration(
-                            labelText: 'Jam pertama',
-                            prefixText: 'Rp ',
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: TextField(
-                          controller: motorNextCtrl,
-                          keyboardType: TextInputType.number,
-                          inputFormatters: digitsOnly,
-                          decoration: const InputDecoration(
-                            labelText: 'Per jam berikutnya',
-                            prefixText: 'Rp ',
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 16),
-                  Text(
-                    'Mobil',
-                    style: theme.textTheme.labelLarge?.copyWith(
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          controller: carFirstCtrl,
-                          keyboardType: TextInputType.number,
-                          inputFormatters: digitsOnly,
-                          decoration: const InputDecoration(
-                            labelText: 'Jam pertama',
-                            prefixText: 'Rp ',
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: TextField(
-                          controller: carNextCtrl,
-                          keyboardType: TextInputType.number,
-                          inputFormatters: digitsOnly,
-                          decoration: const InputDecoration(
-                            labelText: 'Per jam berikutnya',
-                            prefixText: 'Rp ',
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 18),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: OutlinedButton(
-                          onPressed: () => Navigator.of(sheetCtx).pop(),
-                          child: const Text('Batal'),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: FilledButton(
-                          onPressed: () {
-                            final mFirst = int.tryParse(motorFirstCtrl.text);
-                            final mNext = int.tryParse(motorNextCtrl.text);
-                            final cFirst = int.tryParse(carFirstCtrl.text);
-                            final cNext = int.tryParse(carNextCtrl.text);
-
-                            if (mFirst == null ||
-                                mNext == null ||
-                                cFirst == null ||
-                                cNext == null) {
-                              Get.snackbar(
-                                'Input tarif tidak valid',
-                                'Isi seluruh kolom tarif dengan angka Rupiah.',
-                                snackPosition: SnackPosition.BOTTOM,
-                                margin: const EdgeInsets.all(14),
-                              );
-                              return;
-                            }
-
-                            Navigator.of(sheetCtx).pop();
-                            controller.updateParkingRates(
-                              motorFirstHourRate: mFirst,
-                              motorNextHourRate: mNext,
-                              carFirstHourRate: cFirst,
-                              carNextHourRate: cNext,
-                            );
-                          },
-                          child: const Text('Simpan Tarif'),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ),
-        );
-      },
-    ).whenComplete(() {
-      motorFirstCtrl.dispose();
-      motorNextCtrl.dispose();
-      carFirstCtrl.dispose();
-      carNextCtrl.dispose();
-    });
-  }
-
-  void _confirmLogout(BuildContext context) {
-    final theme = Theme.of(context);
-    Get.dialog<void>(
-      AlertDialog(
-        title: const Text('Keluar dari akun?'),
-        content: const Text(
-          'Anda akan kembali ke halaman Masuk. Data parkir aktif, foto, dan riwayat di perangkat ini tidak akan dihapus.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: Get.back,
-            child: const Text('Batal'),
-          ),
-          FilledButton(
-            onPressed: () {
-              Get.back();
-              controller.logout();
-            },
-            style: FilledButton.styleFrom(
-              backgroundColor: theme.colorScheme.error,
-              foregroundColor: theme.colorScheme.onError,
-            ),
-            child: const Text('Keluar'),
-          ),
-        ],
+      builder: (_) => _EditRatesSheet(
+        current: current,
+        onResetDefaults: controller.resetDefaultRates,
+        onSave: ({
+          required int motorFirstHourRate,
+          required int motorNextHourRate,
+          required int carFirstHourRate,
+          required int carNextHourRate,
+          required int eventMotorFlatRate,
+          required int eventCarFlatRate,
+        }) {
+          controller.updateParkingRates(
+            motorFirstHourRate: motorFirstHourRate,
+            motorNextHourRate: motorNextHourRate,
+            carFirstHourRate: carFirstHourRate,
+            carNextHourRate: carNextHourRate,
+            eventMotorFlatRate: eventMotorFlatRate,
+            eventCarFlatRate: eventCarFlatRate,
+          );
+        },
       ),
     );
   }
@@ -383,392 +47,122 @@ class SettingsView extends GetView<SettingsController> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final semantic = context.semantic;
 
     return Scaffold(
       appBar: AppBar(title: const Text('Pengaturan')),
       body: Obx(() {
         final cfg = controller.settings.value;
-        final activeUser = controller.currentUser.value;
-        final isGuest = activeUser == null || activeUser.isGuest;
-        final vehicleLabel =
-            activeUser?.defaultVehicle == 'mobil' ? 'Mobil' : 'Motor';
-        final plate = activeUser?.plateNumber;
-        final count = controller.photoCount.value;
-        final totalBytes = controller.photoTotalBytes.value;
-        final loadingStorage = controller.isLoadingStorage.value;
 
-        return ListView(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
-          children: [
-            // 1. Akun Lokal
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Akun Lokal',
-                      style: theme.textTheme.labelLarge?.copyWith(
-                        color: semantic.primaryTintInk,
-                        fontWeight: FontWeight.w700,
+        return AppResponsiveBody(
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
+            children: [
+              // 1. Pengingat dan Timer (FR-16)
+              const SectionSignageHeader(title: 'Pengingat dan Timer'),
+              const SizedBox(height: 10),
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(AppSpacing.lg),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Waktu pengingat sebelum habis',
+                        style: theme.textTheme.titleSmall,
                       ),
-                    ),
-                    const SizedBox(height: 12),
-                    Row(
-                      children: [
-                        CircleAvatar(
-                          radius: 24,
-                          backgroundColor: isGuest
-                              ? semantic.surfaceTonal
-                              : semantic.primaryTint,
-                          child: isGuest
-                              ? Icon(
-                                  Icons.person_outline_rounded,
-                                  size: 24,
-                                  color: semantic.inkMuted,
-                                )
-                              : Text(
-                                  activeUser.initials,
-                                  style: TextStyle(
-                                    fontSize: 16,
-                                    fontWeight: FontWeight.w800,
-                                    color: semantic.primaryTintInk,
-                                  ),
-                                ),
-                        ),
-                        const SizedBox(width: 14),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                isGuest ? 'Mode Tamu' : activeUser.name,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.w800,
-                                ),
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                isGuest
-                                    ? 'Masuk untuk menyimpan profil dan kendaraan utama.'
-                                    : activeUser.email,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  color: semantic.inkMuted,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                    if (!isGuest) ...[
-                      const SizedBox(height: 12),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 6,
-                        ),
-                        decoration: BoxDecoration(
-                          color: semantic.surfaceSubtle,
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              activeUser.defaultVehicle == 'mobil'
-                                  ? Icons.directions_car_outlined
-                                  : Icons.two_wheeler_rounded,
-                              size: 16,
-                              color: semantic.inkMuted,
-                            ),
-                            const SizedBox(width: 6),
-                            Text(
-                              plate != null && plate.isNotEmpty
-                                  ? 'Kendaraan utama: $vehicleLabel ($plate)'
-                                  : 'Kendaraan utama: $vehicleLabel',
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                                color: theme.colorScheme.onSurface,
-                              ),
-                            ),
-                          ],
-                        ),
+                      const SizedBox(height: 3),
+                      Text(
+                        'Notifikasi lokal dikirim sesuai jeda ini sebelum batas waktu parkir.',
+                        style: theme.textTheme.bodySmall,
+                      ),
+                      const SizedBox(height: 10),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: SettingsController.reminderOptions.map((mins) {
+                          return ChoiceChip(
+                            label: Text('$mins mnt'),
+                            selected: cfg.reminderMinutes == mins,
+                            onSelected: (_) =>
+                                controller.setReminderMinutes(mins),
+                          );
+                        }).toList(),
+                      ),
+                      const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 14),
+                        child: Divider(),
+                      ),
+                      Text(
+                        'Durasi parkir default',
+                        style: theme.textTheme.titleSmall,
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        'Otomatis terpilih saat membuka Form Simpan Parkir.',
+                        style: theme.textTheme.bodySmall,
+                      ),
+                      const SizedBox(height: 10),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: SettingsController.defaultDurationOptions
+                            .map((mins) {
+                          return ChoiceChip(
+                            label: Text(SettingsController.durationLabel(mins)),
+                            selected: cfg.defaultDurationMinutes == mins,
+                            onSelected: (_) =>
+                                controller.setDefaultDurationMinutes(mins),
+                          );
+                        }).toList(),
                       ),
                     ],
-                    const SizedBox(height: 16),
-                    if (isGuest)
-                      SizedBox(
-                        width: double.infinity,
-                        child: FilledButton.icon(
-                          onPressed: controller.openLoginFromSettings,
-                          icon: const Icon(Icons.login_rounded, size: 18),
-                          label: const Text('Masuk atau Daftar Akun'),
-                        ),
-                      )
-                    else
-                      Row(
-                        children: [
-                          Expanded(
-                            child: FilledButton.tonalIcon(
-                              onPressed: () =>
-                                  _showEditProfileSheet(context, activeUser),
-                              icon: const Icon(Icons.edit_outlined, size: 18),
-                              label: const Text('Edit Profil'),
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: OutlinedButton.icon(
-                              onPressed: () => _confirmLogout(context),
-                              style: OutlinedButton.styleFrom(
-                                foregroundColor: theme.colorScheme.error,
-                                side: BorderSide(
-                                  color: theme.colorScheme.error,
-                                ),
-                              ),
-                              icon: const Icon(Icons.logout_rounded, size: 18),
-                              label: const Text('Keluar'),
-                            ),
-                          ),
-                        ],
-                      ),
-                  ],
-                ),
-              ),
-            ),
-
-            const SizedBox(height: 14),
-
-            // 2. Pengingat dan Timer (FR-16)
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Pengingat dan Timer',
-                      style: theme.textTheme.labelLarge?.copyWith(
-                        color: semantic.primaryTintInk,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    const Text(
-                      'Waktu pengingat sebelum habis',
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      'Notifikasi lokal dikirim sesuai jeda ini sebelum batas waktu parkir.',
-                      style: TextStyle(fontSize: 12, color: semantic.inkMuted),
-                    ),
-                    const SizedBox(height: 10),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: SettingsController.reminderOptions.map((mins) {
-                        return ChoiceChip(
-                          label: Text('$mins mnt'),
-                          selected: cfg.reminderMinutes == mins,
-                          onSelected: (_) =>
-                              controller.setReminderMinutes(mins),
-                        );
-                      }).toList(),
-                    ),
-                    const Padding(
-                      padding: EdgeInsets.symmetric(vertical: 14),
-                      child: Divider(),
-                    ),
-                    const Text(
-                      'Durasi parkir default',
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      'Otomatis terpilih saat membuka Form Simpan Parkir.',
-                      style: TextStyle(fontSize: 12, color: semantic.inkMuted),
-                    ),
-                    const SizedBox(height: 10),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children:
-                          SettingsController.defaultDurationOptions.map((mins) {
-                        return ChoiceChip(
-                          label: Text(SettingsController.durationLabel(mins)),
-                          selected: cfg.defaultDurationMinutes == mins,
-                          onSelected: (_) =>
-                              controller.setDefaultDurationMinutes(mins),
-                        );
-                      }).toList(),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-
-            const SizedBox(height: 14),
-
-            // 3. Tarif Parkir Default Lokal (FR-16 & FR-18)
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            'Tarif Parkir Default',
-                            style: theme.textTheme.labelLarge?.copyWith(
-                              color: semantic.primaryTintInk,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ),
-                        TextButton.icon(
-                          onPressed: () => _showEditRatesSheet(context, cfg),
-                          icon: const Icon(Icons.edit_outlined, size: 16),
-                          label: const Text('Ubah'),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 6),
-                    _RateSummaryRow(
-                      icon: Icons.two_wheeler_rounded,
-                      vehicle: 'Motor',
-                      detail:
-                          '${AppFormatters.formatRupiah(cfg.motorFirstHourRate)} jam pertama, +${AppFormatters.formatRupiah(cfg.motorNextHourRate)}/jam',
-                    ),
-                    const SizedBox(height: 10),
-                    _RateSummaryRow(
-                      icon: Icons.directions_car_outlined,
-                      vehicle: 'Mobil',
-                      detail:
-                          '${AppFormatters.formatRupiah(cfg.carFirstHourRate)} jam pertama, +${AppFormatters.formatRupiah(cfg.carNextHourRate)}/jam',
-                    ),
-                  ],
-                ),
-              ),
-            ),
-
-            const SizedBox(height: 14),
-
-            // 4. Tampilan (Mode Basement)
-            Card(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 14, 16, 4),
-                    child: Text(
-                      'Tampilan',
-                      style: theme.textTheme.labelLarge?.copyWith(
-                        color: semantic.primaryTintInk,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
                   ),
-                  SwitchListTile(
-                    value: cfg.isDarkMode,
-                    onChanged: controller.setDarkMode,
-                    title: const Text(
-                      'Tema gelap area basement',
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    subtitle: Text(
-                      'Nyaman dilihat di parkiran bawah tanah yang redup.',
-                      style: TextStyle(fontSize: 12, color: semantic.inkMuted),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-
-            const SizedBox(height: 14),
-
-            // 5. Penyimpanan Lokal (Ringkasan Foto)
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            'Penyimpanan Lokal',
-                            style: theme.textTheme.labelLarge?.copyWith(
-                              color: semantic.primaryTintInk,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ),
-                        IconButton(
-                          onPressed: loadingStorage
-                              ? null
-                              : controller.refreshStorageSummary,
-                          tooltip: 'Hitung ulang penyimpanan foto',
-                          visualDensity: VisualDensity.compact,
-                          icon: loadingStorage
-                              ? const SizedBox(
-                                  width: 16,
-                                  height: 16,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                  ),
-                                )
-                              : const Icon(Icons.refresh_rounded, size: 19),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      count == 0
-                          ? 'Belum ada foto parkir tersimpan di perangkat'
-                          : '$count foto tersimpan (${AppFormatters.formatFileSize(totalBytes)})',
-                      style: const TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w700,
-                        fontFeatures: [FontFeature.tabularFigures()],
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      'Seluruh data sesi (get_storage) dan file foto (parking_photos/) disimpan lokal di perangkat ini agar tetap berfungsi penuh tanpa internet.',
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: semantic.inkMuted,
-                        height: 1.45,
-                      ),
-                    ),
-                  ],
                 ),
               ),
-            ),
-          ],
+
+              const SizedBox(height: AppSpacing.xl),
+
+              // 2. Tarif Parkir Default (FR-16 & FR-18)
+              SectionSignageHeader(
+                title: 'Tarif Parkir Default',
+                trailing: TextButton.icon(
+                  onPressed: () => _showEditRatesSheet(context, cfg),
+                  icon: const Icon(Icons.edit_rounded, size: 17),
+                  label: const Text('Ubah'),
+                ),
+              ),
+              const SizedBox(height: AppSpacing.xs),
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(AppSpacing.md),
+                  child: Column(
+                    children: [
+                      _RateSummaryRow(
+                        icon: Icons.two_wheeler_rounded,
+                        vehicle: 'Motor (Per Jam)',
+                        detail:
+                            '${AppFormatters.formatRupiah(cfg.motorFirstHourRate)} jam pertama, +${AppFormatters.formatRupiah(cfg.motorNextHourRate)}/jam',
+                      ),
+                      const SizedBox(height: AppSpacing.sm),
+                      _RateSummaryRow(
+                        icon: Icons.directions_car_rounded,
+                        vehicle: 'Mobil (Per Jam)',
+                        detail:
+                            '${AppFormatters.formatRupiah(cfg.carFirstHourRate)} jam pertama, +${AppFormatters.formatRupiah(cfg.carNextHourRate)}/jam',
+                      ),
+                      const SizedBox(height: AppSpacing.sm),
+                      _RateSummaryRow(
+                        icon: Icons.confirmation_number_rounded,
+                        vehicle: 'Flat Konser / Event',
+                        detail:
+                            'Motor ${AppFormatters.formatRupiah(cfg.eventMotorFlatRate)}, Mobil ${AppFormatters.formatRupiah(cfg.eventCarFlatRate)} (tarif pasti)',
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
         );
       }),
     );
@@ -788,13 +182,14 @@ class _RateSummaryRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     final semantic = context.semantic;
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
         color: semantic.surfaceSubtle,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: AppRadii.brSm,
       ),
       child: Row(
         children: [
@@ -806,17 +201,12 @@ class _RateSummaryRow extends StatelessWidget {
               children: [
                 Text(
                   vehicle,
-                  style: const TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
-                  ),
+                  style: theme.textTheme.labelMedium?.copyWith(fontSize: 13),
                 ),
                 const SizedBox(height: 2),
                 Text(
                   detail,
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: semantic.inkMuted,
+                  style: theme.textTheme.bodySmall?.copyWith(
                     fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                 ),
@@ -824,6 +214,306 @@ class _RateSummaryRow extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _EditRatesSheet extends StatefulWidget {
+  const _EditRatesSheet({
+    required this.current,
+    required this.onResetDefaults,
+    required this.onSave,
+  });
+
+  final AppSettings current;
+  final VoidCallback onResetDefaults;
+  final void Function({
+    required int motorFirstHourRate,
+    required int motorNextHourRate,
+    required int carFirstHourRate,
+    required int carNextHourRate,
+    required int eventMotorFlatRate,
+    required int eventCarFlatRate,
+  }) onSave;
+
+  @override
+  State<_EditRatesSheet> createState() => _EditRatesSheetState();
+}
+
+class _EditRatesSheetState extends State<_EditRatesSheet> {
+  late final TextEditingController _motorFirstCtrl;
+  late final TextEditingController _motorNextCtrl;
+  late final TextEditingController _carFirstCtrl;
+  late final TextEditingController _carNextCtrl;
+  late final TextEditingController _eventMotorCtrl;
+  late final TextEditingController _eventCarCtrl;
+  String? _rateError;
+
+  @override
+  void initState() {
+    super.initState();
+    _motorFirstCtrl = TextEditingController(
+      text: widget.current.motorFirstHourRate.toString(),
+    );
+    _motorNextCtrl = TextEditingController(
+      text: widget.current.motorNextHourRate.toString(),
+    );
+    _carFirstCtrl = TextEditingController(
+      text: widget.current.carFirstHourRate.toString(),
+    );
+    _carNextCtrl = TextEditingController(
+      text: widget.current.carNextHourRate.toString(),
+    );
+    _eventMotorCtrl = TextEditingController(
+      text: widget.current.eventMotorFlatRate.toString(),
+    );
+    _eventCarCtrl = TextEditingController(
+      text: widget.current.eventCarFlatRate.toString(),
+    );
+  }
+
+  @override
+  void dispose() {
+    _motorFirstCtrl.dispose();
+    _motorNextCtrl.dispose();
+    _carFirstCtrl.dispose();
+    _carNextCtrl.dispose();
+    _eventMotorCtrl.dispose();
+    _eventCarCtrl.dispose();
+    super.dispose();
+  }
+
+  void _clearError() {
+    if (_rateError != null) {
+      setState(() => _rateError = null);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final semantic = context.semantic;
+    final digitsOnly = [FilteringTextInputFormatter.digitsOnly];
+
+    return SafeArea(
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(
+          16,
+          0,
+          16,
+          MediaQuery.of(context).viewInsets.bottom + 18,
+        ),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'Atur tarif parkir lokal',
+                      style: theme.textTheme.titleMedium,
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: () {
+                      Navigator.of(context).pop();
+                      widget.onResetDefaults();
+                    },
+                    child: const Text('Reset Default'),
+                  ),
+                ],
+              ),
+              Text(
+                'Digunakan untuk menghitung tarif per jam (mall/gedung) dan tarif flat konser/event secara offline.',
+                style: theme.textTheme.bodySmall?.copyWith(fontSize: 13),
+              ),
+              const SizedBox(height: AppSpacing.lg),
+              Text('Motor (Per Jam)', style: theme.textTheme.labelLarge),
+              const SizedBox(height: AppSpacing.sm),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _motorFirstCtrl,
+                      keyboardType: TextInputType.number,
+                      inputFormatters: digitsOnly,
+                      onChanged: (_) => _clearError(),
+                      decoration: const InputDecoration(
+                        labelText: 'Jam pertama',
+                        prefixText: 'Rp ',
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: TextField(
+                      controller: _motorNextCtrl,
+                      keyboardType: TextInputType.number,
+                      inputFormatters: digitsOnly,
+                      onChanged: (_) => _clearError(),
+                      decoration: const InputDecoration(
+                        labelText: 'Per jam berikutnya',
+                        prefixText: 'Rp ',
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: AppSpacing.lg),
+              Text('Mobil (Per Jam)', style: theme.textTheme.labelLarge),
+              const SizedBox(height: AppSpacing.sm),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _carFirstCtrl,
+                      keyboardType: TextInputType.number,
+                      inputFormatters: digitsOnly,
+                      onChanged: (_) => _clearError(),
+                      decoration: const InputDecoration(
+                        labelText: 'Jam pertama',
+                        prefixText: 'Rp ',
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: TextField(
+                      controller: _carNextCtrl,
+                      keyboardType: TextInputType.number,
+                      inputFormatters: digitsOnly,
+                      onChanged: (_) => _clearError(),
+                      decoration: const InputDecoration(
+                        labelText: 'Per jam berikutnya',
+                        prefixText: 'Rp ',
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: AppSpacing.lg),
+              Text(
+                'Flat Lapangan Konser / Event',
+                style: theme.textTheme.labelLarge,
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _eventMotorCtrl,
+                      keyboardType: TextInputType.number,
+                      inputFormatters: digitsOnly,
+                      onChanged: (_) => _clearError(),
+                      decoration: const InputDecoration(
+                        labelText: 'Motor (flat)',
+                        prefixText: 'Rp ',
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: TextField(
+                      controller: _eventCarCtrl,
+                      keyboardType: TextInputType.number,
+                      inputFormatters: digitsOnly,
+                      onChanged: (_) => _clearError(),
+                      decoration: const InputDecoration(
+                        labelText: 'Mobil (flat)',
+                        prefixText: 'Rp ',
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              if (_rateError != null) ...[
+                const SizedBox(height: AppSpacing.md),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 10,
+                  ),
+                  decoration: BoxDecoration(
+                    color: semantic.dangerBg,
+                    borderRadius: AppRadii.brSm,
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.error_rounded,
+                        size: 18,
+                        color: semantic.dangerInk,
+                      ),
+                      const SizedBox(width: AppSpacing.sm),
+                      Expanded(
+                        child: Text(
+                          _rateError!,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            color: semantic.dangerInk,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+              const SizedBox(height: 18),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: () => Navigator.of(context).pop(),
+                      child: const Text('Batal'),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: FilledButton(
+                      onPressed: () {
+                        final mFirst = int.tryParse(_motorFirstCtrl.text);
+                        final mNext = int.tryParse(_motorNextCtrl.text);
+                        final cFirst = int.tryParse(_carFirstCtrl.text);
+                        final cNext = int.tryParse(_carNextCtrl.text);
+                        final eMotor = int.tryParse(_eventMotorCtrl.text);
+                        final eCar = int.tryParse(_eventCarCtrl.text);
+
+                        if (mFirst == null ||
+                            mNext == null ||
+                            cFirst == null ||
+                            cNext == null ||
+                            eMotor == null ||
+                            eCar == null) {
+                          setState(
+                            () => _rateError =
+                                'Isi seluruh kolom tarif dengan angka Rupiah.',
+                          );
+                          return;
+                        }
+
+                        Navigator.of(context).pop();
+                        widget.onSave(
+                          motorFirstHourRate: mFirst,
+                          motorNextHourRate: mNext,
+                          carFirstHourRate: cFirst,
+                          carNextHourRate: cNext,
+                          eventMotorFlatRate: eMotor,
+                          eventCarFlatRate: eCar,
+                        );
+                      },
+                      child: const Text('Simpan Tarif'),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

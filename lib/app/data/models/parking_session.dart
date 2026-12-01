@@ -1,4 +1,7 @@
 class ParkingSession {
+  static const pricingProgressive = 'progressive';
+  static const pricingFlat = 'flat';
+
   const ParkingSession({
     required this.id,
     required this.latitude,
@@ -7,6 +10,7 @@ class ParkingSession {
     this.address,
     this.note,
     this.vehicleType = 'motor',
+    this.pricingMode = pricingProgressive,
     required this.startAt,
     this.endAt,
     this.reminderMinutes = 10,
@@ -22,6 +26,7 @@ class ParkingSession {
   final String? address;
   final String? note;
   final String vehicleType; // 'motor' atau 'mobil'
+  final String pricingMode; // 'progressive' (per jam) atau 'flat' (konser/event)
   final DateTime startAt;
   final DateTime? endAt;
   final int reminderMinutes;
@@ -32,6 +37,7 @@ class ParkingSession {
   bool get isActive => status == 'active';
   bool get hasTimer => endAt != null;
   bool get hasPhoto => photoPath != null && photoPath!.isNotEmpty;
+  bool get isFlatRate => pricingMode == pricingFlat;
 
   bool get isExpired {
     if (endAt == null) return false;
@@ -53,6 +59,7 @@ class ParkingSession {
     String? address,
     String? note,
     String? vehicleType,
+    String? pricingMode,
     DateTime? startAt,
     DateTime? endAt,
     bool clearEndAt = false,
@@ -69,6 +76,7 @@ class ParkingSession {
       address: address ?? this.address,
       note: note ?? this.note,
       vehicleType: vehicleType ?? this.vehicleType,
+      pricingMode: pricingMode ?? this.pricingMode,
       startAt: startAt ?? this.startAt,
       endAt: clearEndAt ? null : (endAt ?? this.endAt),
       reminderMinutes: reminderMinutes ?? this.reminderMinutes,
@@ -87,6 +95,7 @@ class ParkingSession {
       address: json['address'] as String?,
       note: json['note'] as String?,
       vehicleType: (json['vehicleType'] as String?) ?? 'motor',
+      pricingMode: (json['pricingMode'] as String?) ?? pricingProgressive,
       startAt: DateTime.parse(json['startAt'] as String),
       endAt: json['endAt'] != null ? DateTime.parse(json['endAt'] as String) : null,
       reminderMinutes: (json['reminderMinutes'] as int?) ?? 10,
@@ -107,6 +116,7 @@ class ParkingSession {
       'address': address,
       'note': note,
       'vehicleType': vehicleType,
+      'pricingMode': pricingMode,
       'startAt': startAt.toIso8601String(),
       'endAt': endAt?.toIso8601String(),
       'reminderMinutes': reminderMinutes,

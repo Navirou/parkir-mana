@@ -8,9 +8,15 @@ import 'package:parkir_mana/app/data/services/location_service.dart';
 import 'package:parkir_mana/app/data/services/notification_service.dart';
 import 'package:parkir_mana/app/data/services/photo_service.dart';
 import 'package:parkir_mana/app/data/services/storage_service.dart';
+import 'package:parkir_mana/utils/app_feedback.dart';
+import 'package:parkir_mana/utils/formatters.dart';
+
+enum QuickParkingPreset { mampir, basement, event }
 
 class SaveParkingController extends GetxController {
   static const int customDurationCode = -1;
+  static const int minCustomMinutes = 5;
+  static const int maxCustomMinutes = 720;
 
   static const List<String> quickNoteSuggestions = [
     'B1',
@@ -18,6 +24,7 @@ class SaveParkingController extends GetxController {
     'Lantai 2',
     'Dekat Lift',
     'Outdoor',
+    'Lapangan Konser',
   ];
 
   final StorageService _storage = Get.find<StorageService>();
@@ -31,8 +38,11 @@ class SaveParkingController extends GetxController {
 
   final photoPath = RxnString();
   final vehicleType = 'motor'.obs;
+  final pricingMode = ParkingSession.pricingProgressive.obs;
   final selectedDuration = 120.obs;
+  final selectedQuickPreset = Rxn<QuickParkingPreset>();
   final customMinutes = 90.obs;
+  final customDurationError = RxnString();
   final latitude = (-7.78288).obs;
   final longitude = 110.36708.obs;
   final hasLiveGps = false.obs;
@@ -70,6 +80,13 @@ class SaveParkingController extends GetxController {
           vehicleType.value = v;
         }
       }
+      if (args['pricingMode'] is String) {
+        final mode = args['pricingMode'] as String;
+        if (mode == ParkingSession.pricingFlat ||
+            mode == ParkingSession.pricingProgressive) {
+          pricingMode.value = mode;
+        }
+      }
       if (args['presetNote'] is String) {
         final preset = (args['presetNote'] as String).trim();
         if (preset.isNotEmpty) {
@@ -88,21 +105,45 @@ class SaveParkingController extends GetxController {
 
   int get effectiveDurationMinutes {
     if (selectedDuration.value == customDurationCode) {
-      return customMinutes.value.clamp(5, 720);
+      return customMinutes.value.clamp(minCustomMinutes, maxCustomMinutes);
     }
     return selectedDuration.value;
   }
 
+  int get customHours => customMinutes.value ~/ 60;
+
+  int get customRemainingMinutes => customMinutes.value % 60;
+
+  String get formattedCustomDuration {
+    final h = customHours;
+    final m = customRemainingMinutes;
+    if (h == 0) return '$m menit';
+    if (m == 0) return '$h jam';
+    return '$h jam $m menit';
+  }
+
+  String estimatedEndClockText({DateTime? referenceNow}) {
+    final dur = effectiveDurationMinutes;
+    if (dur <= 0) return '-';
+    final base = referenceNow ?? DateTime.now();
+    return AppFormatters.formatClock(base.add(Duration(minutes: dur)));
+  }
+
   String get notificationPreviewText {
+    if (selectedDuration.value == customDurationCode &&
+        customDurationError.value != null) {
+      return 'Perbaiki durasi kustom ($minCustomMinutes sampai $maxCustomMinutes menit) sebelum menyimpan.';
+    }
     final dur = effectiveDurationMinutes;
     final rem = settings.reminderMinutes;
     if (dur <= 0) {
-      return 'Tanpa timer: tidak ada notifikasi pengingat yang dijadwalkan.';
+      return 'Tanpa timer: status parkir aktif tetap tampil di bilah notifikasi atas, tanpa pengingat waktu habis.';
     }
+    final endClock = estimatedEndClockText();
     if (rem >= dur) {
-      return 'Notifikasi dikirim saat waktu parkir habis ($dur menit lagi). Pengingat awal dilewati karena durasi lebih singkat.';
+      return 'Berakhir pukul $endClock. Status parkir aktif tampil di bilah atas, lalu notifikasi habis dikirim $dur menit lagi.';
     }
-    return 'Pengingat awal dijadwalkan $rem menit sebelum habis dan saat waktu habis ($dur menit dari sekarang).';
+    return 'Berakhir pukul $endClock. Status aktif tampil di bilah atas, pengingat dikirim $rem menit sebelum habis.';
   }
 
   Future<void> pickPhoto(ImageSource source) async {
@@ -112,11 +153,11 @@ class SaveParkingController extends GetxController {
         photoPath.value = pickedPath;
       }
     } catch (_) {
-      Get.snackbar(
-        'Gagal membuka foto',
-        'Pastikan izin kamera atau galeri sudah diaktifkan. Foto juga boleh dilewati.',
-        snackPosition: SnackPosition.BOTTOM,
-        margin: const EdgeInsets.all(14),
+      AppFeedback.show(
+        title: 'Gagal membuka foto',
+        message:
+            'Pastikan izin kamera atau galeri sudah diaktifkan. Foto juga boleh dilewati.',
+        tone: AppFeedbackTone.error,
       );
     }
   }
@@ -135,11 +176,10 @@ class SaveParkingController extends GetxController {
         longitude.value = result.position!.longitude;
         hasLiveGps.value = true;
       } else {
-        Get.snackbar(
-          'GPS belum terkunci',
-          'Pastikan GPS dan izin lokasi aktif, lalu coba lagi.',
-          snackPosition: SnackPosition.BOTTOM,
-          margin: const EdgeInsets.all(14),
+        AppFeedback.show(
+          title: 'GPS belum terkunci',
+          message: 'Pastikan GPS dan izin lokasi aktif, lalu coba lagi.',
+          tone: AppFeedbackTone.warning,
         );
       }
     } finally {
@@ -151,24 +191,137 @@ class SaveParkingController extends GetxController {
     vehicleType.value = type;
   }
 
-  void selectDuration(int durationCode) {
-    selectedDuration.value = durationCode;
+  void selectPricingMode(String mode) {
+    pricingMode.value = mode;
+    selectedQuickPreset.value = null;
   }
 
-  void updateCustomMinutes(String raw) {
-    final parsed = int.tryParse(raw.trim());
-    if (parsed != null && parsed > 0) {
-      customMinutes.value = parsed.clamp(5, 720);
+  void applyQuickPreset(QuickParkingPreset preset) {
+    selectedQuickPreset.value = preset;
+    customDurationError.value = null;
+    switch (preset) {
+      case QuickParkingPreset.mampir:
+        pricingMode.value = ParkingSession.pricingProgressive;
+        selectedDuration.value = 30;
+      case QuickParkingPreset.basement:
+        pricingMode.value = ParkingSession.pricingProgressive;
+        selectedDuration.value = 0;
+        applyQuickNote('Basement');
+      case QuickParkingPreset.event:
+        pricingMode.value = ParkingSession.pricingFlat;
+        selectedDuration.value = 0;
+        applyQuickNote('Lapangan Konser');
     }
+  }
+
+  int get flatRateForSelectedVehicle => vehicleType.value == 'mobil'
+      ? settings.eventCarFlatRate
+      : settings.eventMotorFlatRate;
+
+  int get firstHourRateForSelectedVehicle => vehicleType.value == 'mobil'
+      ? settings.carFirstHourRate
+      : settings.motorFirstHourRate;
+
+  int get nextHourRateForSelectedVehicle => vehicleType.value == 'mobil'
+      ? settings.carNextHourRate
+      : settings.motorNextHourRate;
+
+  void selectDuration(int durationCode) {
+    selectedDuration.value = durationCode;
+    selectedQuickPreset.value = null;
+    customDurationError.value = null;
+    if (durationCode == customDurationCode) {
+      final safe = customMinutes.value.clamp(minCustomMinutes, maxCustomMinutes);
+      customMinutes.value = safe;
+      customDurationController.text = '$safe';
+    }
+  }
+
+  void adjustCustomHours(int delta) {
+    selectedDuration.value = customDurationCode;
+    selectedQuickPreset.value = null;
+    final next = (customMinutes.value + delta * 60)
+        .clamp(minCustomMinutes, maxCustomMinutes);
+    customMinutes.value = next;
+    customDurationController.text = '$next';
+    customDurationError.value = null;
+  }
+
+  void adjustCustomMinutes(int delta) {
+    selectedDuration.value = customDurationCode;
+    selectedQuickPreset.value = null;
+    final next = (customMinutes.value + delta)
+        .clamp(minCustomMinutes, maxCustomMinutes);
+    customMinutes.value = next;
+    customDurationController.text = '$next';
+    customDurationError.value = null;
+  }
+
+  bool applyTargetEndTime(TimeOfDay picked, {DateTime? referenceNow}) {
+    final now = referenceNow ?? DateTime.now();
+    var target = DateTime(
+      now.year,
+      now.month,
+      now.day,
+      picked.hour,
+      picked.minute,
+    );
+    if (!target.isAfter(now)) {
+      target = target.add(const Duration(days: 1));
+    }
+
+    final diffMinutes = target.difference(now).inMinutes;
+    selectedDuration.value = customDurationCode;
+    selectedQuickPreset.value = null;
+
+    if (diffMinutes < minCustomMinutes) {
+      customDurationError.value =
+          'Pilih jam minimal $minCustomMinutes menit dari sekarang.';
+      return false;
+    }
+    if (diffMinutes > maxCustomMinutes) {
+      customDurationError.value =
+          'Durasi kustom maksimal 12 jam (720 menit) dari sekarang.';
+      return false;
+    }
+
+    customDurationError.value = null;
+    customMinutes.value = diffMinutes;
+    customDurationController.text = '$diffMinutes';
+    return true;
+  }
+
+  bool updateCustomMinutes(String raw) {
+    final trimmed = raw.trim();
+    final parsed = int.tryParse(trimmed);
+    if (parsed == null) {
+      customDurationError.value = 'Isi angka durasi dalam menit.';
+      return false;
+    }
+    if (parsed < minCustomMinutes || parsed > maxCustomMinutes) {
+      customDurationError.value =
+          'Durasi harus antara $minCustomMinutes sampai $maxCustomMinutes menit.';
+      return false;
+    }
+    customDurationError.value = null;
+    customMinutes.value = parsed;
+    return true;
   }
 
   void applyQuickNote(String tag) {
     final current = noteController.text.trim();
+    String next;
     if (current.isEmpty) {
-      noteController.text = tag;
+      next = tag;
     } else if (!current.toLowerCase().contains(tag.toLowerCase())) {
-      noteController.text = '$current, $tag';
+      next = '$current, $tag';
+    } else {
+      next = current;
     }
+    if (next.length > 80) {
+      next = next.substring(0, 80);
+    }
+    noteController.text = next;
     noteController.selection = TextSelection.fromPosition(
       TextPosition(offset: noteController.text.length),
     );
@@ -176,6 +329,11 @@ class SaveParkingController extends GetxController {
 
   Future<void> submitParking() async {
     if (isSaving.value) return;
+
+    if (selectedDuration.value == customDurationCode &&
+        !updateCustomMinutes(customDurationController.text)) {
+      return;
+    }
 
     final existing = _storage.getActiveParking();
     if (existing != null) {
@@ -228,6 +386,7 @@ class SaveParkingController extends GetxController {
         photoPath: savedPhotoPath,
         note: trimmedNote.isEmpty ? null : trimmedNote,
         vehicleType: vehicleType.value,
+        pricingMode: pricingMode.value,
         startAt: now,
         endAt: endAt,
         reminderMinutes: settings.reminderMinutes,
@@ -245,11 +404,10 @@ class SaveParkingController extends GetxController {
         },
       );
     } catch (_) {
-      Get.snackbar(
-        'Gagal menyimpan',
-        'Terjadi kesalahan saat menyimpan data parkir. Silakan coba lagi.',
-        snackPosition: SnackPosition.BOTTOM,
-        margin: const EdgeInsets.all(14),
+      AppFeedback.show(
+        title: 'Gagal menyimpan',
+        message: 'Terjadi kesalahan saat menyimpan data parkir. Silakan coba lagi.',
+        tone: AppFeedbackTone.error,
       );
     } finally {
       isSaving.value = false;

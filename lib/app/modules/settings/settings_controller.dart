@@ -3,41 +3,35 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:parkir_mana/app/data/models/app_settings.dart';
-import 'package:parkir_mana/app/data/models/user_account.dart';
-import 'package:parkir_mana/app/data/services/auth_service.dart';
 import 'package:parkir_mana/app/data/services/photo_service.dart';
 import 'package:parkir_mana/app/data/services/storage_service.dart';
-import 'package:parkir_mana/app/routes/app_routes.dart';
+import 'package:parkir_mana/app/modules/home/home_controller.dart';
+import 'package:parkir_mana/app/modules/profile/profile_controller.dart';
+import 'package:parkir_mana/utils/app_feedback.dart';
 
 class SettingsController extends GetxController {
   SettingsController({
     StorageService? storage,
     PhotoService? photoService,
-    AuthService? authService,
     this.onSettingsChanged,
   })  : _storageOverride = storage,
-        _photoOverride = photoService,
-        _authOverride = authService;
+        _photoOverride = photoService;
 
   static const List<int> reminderOptions = [5, 10, 15, 30];
   static const List<int> defaultDurationOptions = [30, 60, 120, 0];
 
   final StorageService? _storageOverride;
   final PhotoService? _photoOverride;
-  final AuthService? _authOverride;
   final ValueChanged<AppSettings>? onSettingsChanged;
 
   StorageService get _storage => _storageOverride ?? Get.find<StorageService>();
   PhotoService get _photoService =>
       _photoOverride ?? Get.find<PhotoService>();
-  AuthService get _auth => _authOverride ?? Get.find<AuthService>();
 
   final settings = const AppSettings().obs;
   final photoCount = 0.obs;
   final photoTotalBytes = 0.obs;
   final isLoadingStorage = false.obs;
-
-  Rxn<UserAccount> get currentUser => _auth.currentUser;
 
   @override
   void onInit() {
@@ -54,6 +48,12 @@ class SettingsController extends GetxController {
     settings.value = updated;
     await _storage.saveSettings(updated);
     onSettingsChanged?.call(updated);
+    if (Get.isRegistered<HomeController>()) {
+      Get.find<HomeController>().syncSettings(updated);
+    }
+    if (Get.isRegistered<ProfileController>()) {
+      Get.find<ProfileController>().isDarkMode.value = updated.isDarkMode;
+    }
   }
 
   Future<void> setReminderMinutes(int minutes) async {
@@ -78,23 +78,24 @@ class SettingsController extends GetxController {
     required int motorNextHourRate,
     required int carFirstHourRate,
     required int carNextHourRate,
+    int? eventMotorFlatRate,
+    int? eventCarFlatRate,
   }) async {
     final updated = settings.value.copyWith(
       motorFirstHourRate: motorFirstHourRate,
       motorNextHourRate: motorNextHourRate,
       carFirstHourRate: carFirstHourRate,
       carNextHourRate: carNextHourRate,
+      eventMotorFlatRate: eventMotorFlatRate,
+      eventCarFlatRate: eventCarFlatRate,
     );
     await _persist(updated);
 
-    if (Get.context != null) {
-      Get.snackbar(
-        'Tarif diperbarui',
-        'Estimasi tarif parkir lokal akan memakai tarif terbaru.',
-        snackPosition: SnackPosition.BOTTOM,
-        margin: const EdgeInsets.all(14),
-      );
-    }
+    AppFeedback.show(
+      title: 'Tarif diperbarui',
+      message: 'Estimasi tarif parkir lokal akan memakai tarif terbaru.',
+      tone: AppFeedbackTone.success,
+    );
   }
 
   Future<void> resetDefaultRates() async {
@@ -104,6 +105,8 @@ class SettingsController extends GetxController {
       motorNextHourRate: defaults.motorNextHourRate,
       carFirstHourRate: defaults.carFirstHourRate,
       carNextHourRate: defaults.carNextHourRate,
+      eventMotorFlatRate: defaults.eventMotorFlatRate,
+      eventCarFlatRate: defaults.eventCarFlatRate,
     );
   }
 
@@ -116,43 +119,6 @@ class SettingsController extends GetxController {
       photoTotalBytes.value = summary.totalBytes;
     } finally {
       isLoadingStorage.value = false;
-    }
-  }
-
-  void openLoginFromSettings() {
-    Get.toNamed(AppRoutes.login, arguments: {'fromSettings': true});
-  }
-
-  Future<void> updateUserProfile({
-    required String name,
-    required String defaultVehicle,
-    String? plateNumber,
-  }) async {
-    final result = await _auth.updateProfile(
-      name: name,
-      defaultVehicle: defaultVehicle,
-      plateNumber: plateNumber,
-    );
-    if (Get.context != null) {
-      Get.snackbar(
-        result.success ? 'Profil disimpan' : 'Gagal menyimpan profil',
-        result.message,
-        snackPosition: SnackPosition.BOTTOM,
-        margin: const EdgeInsets.all(14),
-      );
-    }
-  }
-
-  Future<void> logout() async {
-    await _auth.logout();
-    Get.offAllNamed(AppRoutes.login);
-    if (Get.context != null) {
-      Get.snackbar(
-        'Berhasil keluar',
-        'Data parkir dan riwayat lokal tetap tersimpan di perangkat ini.',
-        snackPosition: SnackPosition.BOTTOM,
-        margin: const EdgeInsets.all(14),
-      );
     }
   }
 

@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:get/get.dart';
 import 'package:get_storage/get_storage.dart';
 import 'package:parkir_mana/app/data/models/app_settings.dart';
@@ -5,42 +6,112 @@ import 'package:parkir_mana/app/data/models/parking_session.dart';
 import 'package:parkir_mana/app/data/models/user_account.dart';
 
 class StorageService extends GetxService {
+  StorageService({@visibleForTesting Map<String, dynamic>? backingMap})
+      : _memoryBox = backingMap;
+
   static const activeParkingKey = 'active_parking';
   static const parkingHistoryKey = 'parking_history';
   static const appSettingsKey = 'app_settings';
   static const registeredUsersKey = 'registered_users';
   static const currentUserKey = 'current_user';
+  static const legacyMigrationKey = 'legacy_scoped_migrated_v1';
+  static const guestScopeKey = 'guest';
 
-  late final GetStorage _box;
+  final Map<String, dynamic>? _memoryBox;
+  GetStorage? _box;
 
   Future<StorageService> init() async {
-    await GetStorage.init();
-    _box = GetStorage();
+    if (_memoryBox == null && _box == null) {
+      await GetStorage.init();
+      _box = GetStorage();
+    }
+    await migrateLegacyDataIfNeeded();
     return this;
   }
 
-  T? read<T>(String key) => _box.read<T>(key);
+  /// Resolves the storage partition for [user]. Guests and pre-login state
+  /// share the local `guest` partition, while registered accounts use their id.
+  static String scopeKeyForUser(UserAccount? user) {
+    if (user == null || user.isGuest) return guestScopeKey;
+    final trimmed = user.id.trim();
+    return trimmed.isEmpty ? guestScopeKey : trimmed;
+  }
 
-  Future<void> write(String key, dynamic value) => _box.write(key, value);
+  String get activeScopeKey => scopeKeyForUser(getCurrentUser());
 
-  Future<void> remove(String key) => _box.remove(key);
+  String scopedKey(String baseKey, {String? scope}) {
+    final resolved = (scope ?? activeScopeKey).trim();
+    final safeScope = resolved.isEmpty ? guestScopeKey : resolved;
+    return '${baseKey}__$safeScope';
+  }
+
+  T? read<T>(String key) {
+    final mem = _memoryBox;
+    if (mem != null) {
+      final value = mem[key];
+      return value is T ? value : null;
+    }
+    return _box?.read<T>(key);
+  }
+
+  Future<void> write(String key, dynamic value) async {
+    final mem = _memoryBox;
+    if (mem != null) {
+      mem[key] = value;
+      return;
+    }
+    await _box?.write(key, value);
+  }
+
+  Future<void> remove(String key) async {
+    final mem = _memoryBox;
+    if (mem != null) {
+      mem.remove(key);
+      return;
+    }
+    await _box?.remove(key);
+  }
+
+  /// Moves pre-scoping global parking/settings entries once into the active
+  /// user's partition so newly registered accounts start with empty data.
+  Future<void> migrateLegacyDataIfNeeded() async {
+    if (read<bool>(legacyMigrationKey) == true) return;
+
+    final targetScope = activeScopeKey;
+    for (final baseKey in [
+      activeParkingKey,
+      parkingHistoryKey,
+      appSettingsKey,
+    ]) {
+      final legacyValue = read<dynamic>(baseKey);
+      final target = scopedKey(baseKey, scope: targetScope);
+      if (legacyValue != null && read<dynamic>(target) == null) {
+        await write(target, legacyValue);
+      }
+      if (legacyValue != null) {
+        await remove(baseKey);
+      }
+    }
+
+    await write(legacyMigrationKey, true);
+  }
 
   ParkingSession? getActiveParking() {
-    final raw = _box.read<Map<String, dynamic>>(activeParkingKey);
+    final raw = read<Map>(scopedKey(activeParkingKey));
     if (raw == null) return null;
     return ParkingSession.fromJson(Map<String, dynamic>.from(raw));
   }
 
   Future<void> saveActiveParking(ParkingSession session) {
-    return _box.write(activeParkingKey, session.toJson());
+    return write(scopedKey(activeParkingKey), session.toJson());
   }
 
   Future<void> clearActiveParking() {
-    return _box.remove(activeParkingKey);
+    return remove(scopedKey(activeParkingKey));
   }
 
   List<ParkingSession> getHistory() {
-    final rawList = _box.read<List<dynamic>>(parkingHistoryKey);
+    final rawList = read<List<dynamic>>(scopedKey(parkingHistoryKey));
     if (rawList == null) return [];
     return rawList
         .whereType<Map>()
@@ -49,24 +120,24 @@ class StorageService extends GetxService {
   }
 
   Future<void> saveHistory(List<ParkingSession> sessions) {
-    return _box.write(
-      parkingHistoryKey,
+    return write(
+      scopedKey(parkingHistoryKey),
       sessions.map((e) => e.toJson()).toList(),
     );
   }
 
   AppSettings getSettings() {
-    final raw = _box.read<Map<String, dynamic>>(appSettingsKey);
+    final raw = read<Map>(scopedKey(appSettingsKey));
     if (raw == null) return const AppSettings();
     return AppSettings.fromJson(Map<String, dynamic>.from(raw));
   }
 
   Future<void> saveSettings(AppSettings settings) {
-    return _box.write(appSettingsKey, settings.toJson());
+    return write(scopedKey(appSettingsKey), settings.toJson());
   }
 
   List<UserAccount> getRegisteredUsers() {
-    final rawList = _box.read<List<dynamic>>(registeredUsersKey);
+    final rawList = read<List<dynamic>>(registeredUsersKey);
     if (rawList == null) return [];
     return rawList
         .whereType<Map>()
@@ -75,23 +146,23 @@ class StorageService extends GetxService {
   }
 
   Future<void> saveRegisteredUsers(List<UserAccount> users) {
-    return _box.write(
+    return write(
       registeredUsersKey,
       users.map((e) => e.toJson()).toList(),
     );
   }
 
   UserAccount? getCurrentUser() {
-    final raw = _box.read<Map<String, dynamic>>(currentUserKey);
+    final raw = read<Map>(currentUserKey);
     if (raw == null) return null;
     return UserAccount.fromJson(Map<String, dynamic>.from(raw));
   }
 
   Future<void> saveCurrentUser(UserAccount user) {
-    return _box.write(currentUserKey, user.toJson());
+    return write(currentUserKey, user.toJson());
   }
 
   Future<void> clearCurrentUser() {
-    return _box.remove(currentUserKey);
+    return remove(currentUserKey);
   }
 }

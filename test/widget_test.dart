@@ -23,56 +23,73 @@ import 'package:parkir_mana/app/modules/auth/register_controller.dart';
 import 'package:parkir_mana/app/modules/auth/register_view.dart';
 import 'package:parkir_mana/app/modules/history/history_controller.dart';
 import 'package:parkir_mana/app/modules/history/history_view.dart';
+import 'package:parkir_mana/app/modules/home/home_controller.dart';
+import 'package:parkir_mana/app/modules/home/home_view.dart';
+import 'package:parkir_mana/app/modules/profile/profile_controller.dart';
+import 'package:parkir_mana/app/modules/profile/profile_view.dart';
+import 'package:parkir_mana/app/modules/save_parking/save_parking_controller.dart';
+import 'package:parkir_mana/app/modules/save_parking/save_parking_view.dart';
 import 'package:parkir_mana/app/modules/settings/settings_controller.dart';
 import 'package:parkir_mana/app/modules/settings/settings_view.dart';
+import 'package:parkir_mana/app/modules/splash/splash_view.dart';
 import 'package:parkir_mana/app/routes/app_pages.dart';
 import 'package:parkir_mana/app/routes/app_routes.dart';
+import 'package:parkir_mana/app/theme/app_colors.dart';
 import 'package:parkir_mana/app/theme/app_theme.dart';
+import 'package:parkir_mana/app/widgets/brand_sign.dart';
+import 'package:parkir_mana/app/widgets/countdown_text.dart';
 import 'package:parkir_mana/app/widgets/mini_live_parking_card.dart';
 import 'package:parkir_mana/app/widgets/weather_chip.dart';
 import 'package:parkir_mana/utils/formatters.dart';
 
 class _InMemoryStorageService extends StorageService {
-  AppSettings _settings = const AppSettings();
-  List<UserAccount> _users = [];
-  UserAccount? _currentUser;
-  List<ParkingSession> _history = [];
+  _InMemoryStorageService() : super(backingMap: <String, dynamic>{});
+}
+
+class _FakeNotificationService extends NotificationService {
+  final List<ParkingSession> scheduledSessions = [];
+  final List<ParkingSession?> syncedSessions = [];
+  final List<String> cancelledSessionIds = [];
+  int cancelOngoingCount = 0;
 
   @override
-  AppSettings getSettings() => _settings;
+  Future<NotificationService> init() async => this;
 
   @override
-  Future<void> saveSettings(AppSettings settings) async {
-    _settings = settings;
+  Future<bool> requestPermissions() async => true;
+
+  @override
+  Future<bool> scheduleParkingNotifications(ParkingSession session) async {
+    scheduledSessions.add(session);
+    return true;
   }
 
   @override
-  List<ParkingSession> getHistory() => List<ParkingSession>.from(_history);
-
-  @override
-  Future<void> saveHistory(List<ParkingSession> sessions) async {
-    _history = List<ParkingSession>.from(sessions);
+  Future<void> syncActiveParkingNotification(ParkingSession? session) async {
+    syncedSessions.add(session);
   }
 
   @override
-  List<UserAccount> getRegisteredUsers() => List<UserAccount>.from(_users);
-
-  @override
-  Future<void> saveRegisteredUsers(List<UserAccount> users) async {
-    _users = List<UserAccount>.from(users);
+  Future<void> cancelOngoingNotification() async {
+    cancelOngoingCount++;
   }
 
   @override
-  UserAccount? getCurrentUser() => _currentUser;
-
-  @override
-  Future<void> saveCurrentUser(UserAccount user) async {
-    _currentUser = user;
+  Future<void> cancelSessionNotifications(String sessionId) async {
+    cancelledSessionIds.add(sessionId);
+    cancelOngoingCount++;
   }
+}
 
+class _FakeLocationService extends LocationService {
   @override
-  Future<void> clearCurrentUser() async {
-    _currentUser = null;
+  Future<LocationFetchResult> getCurrentLocation({
+    bool requestPermission = true,
+    Duration timeLimit = const Duration(seconds: 8),
+  }) async {
+    return const LocationFetchResult(
+      status: LocationReadinessStatus.permissionDenied,
+    );
   }
 }
 
@@ -199,6 +216,24 @@ void main() {
           settings: settings,
         ),
         11000,
+      );
+      expect(
+        AppFormatters.calculateParkingFee(
+          elapsed: const Duration(hours: 6),
+          vehicleType: 'motor',
+          settings: settings,
+          pricingMode: ParkingSession.pricingFlat,
+        ),
+        5000,
+      );
+      expect(
+        AppFormatters.calculateParkingFee(
+          elapsed: const Duration(hours: 6),
+          vehicleType: 'mobil',
+          settings: settings,
+          pricingMode: ParkingSession.pricingFlat,
+        ),
+        10000,
       );
       expect(AppFormatters.formatRupiah(11000), 'Rp 11.000');
     });
@@ -542,6 +577,7 @@ void main() {
           AppRoutes.photo,
           AppRoutes.history,
           AppRoutes.historyDetail,
+          AppRoutes.profile,
           AppRoutes.settings,
         ]),
       );
@@ -614,13 +650,11 @@ void main() {
         () async {
       final storage = _InMemoryStorageService();
       final photoService = _FakePhotoService();
-      final auth = AuthService(storage: storage);
       AppSettings? latestCallback;
 
       final controller = SettingsController(
         storage: storage,
         photoService: photoService,
-        authService: auth,
         onSettingsChanged: (updated) => latestCallback = updated,
       );
       controller.onInit();
@@ -692,21 +726,17 @@ void main() {
       expect(find.text('Rp 8.000'), findsOneWidget);
     });
 
-    testWidgets('SettingsView renders chips, rates, and local photo summary',
+    testWidgets('SettingsView renders timer chips and rates without Tampilan & Penyimpanan',
         (tester) async {
       final storage = _InMemoryStorageService();
       final photoService = _FakePhotoService();
-      final auth = AuthService(storage: storage);
-      await auth.loginAsGuest();
 
       Get.put<StorageService>(storage);
       Get.put<PhotoService>(photoService);
-      Get.put<AuthService>(auth);
       Get.put<SettingsController>(
         SettingsController(
           storage: storage,
           photoService: photoService,
-          authService: auth,
         ),
       );
 
@@ -718,16 +748,19 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Mode Tamu'), findsOneWidget);
+      expect(find.text('Pengaturan'), findsOneWidget);
+      expect(find.text('Akun Lokal'), findsNothing);
       expect(find.text('Pengingat dan Timer'), findsOneWidget);
       expect(find.text('10 mnt'), findsOneWidget);
       expect(find.text('2 jam'), findsOneWidget);
 
       await tester.scrollUntilVisible(
-        find.text('Penyimpanan Lokal'),
+        find.text('Flat Konser / Event'),
         250,
       );
-      expect(find.text('2 foto tersimpan (240 KB)'), findsOneWidget);
+      expect(find.text('Flat Konser / Event'), findsOneWidget);
+      expect(find.text('Tampilan & Penyimpanan'), findsNothing);
+      expect(find.text('Penyimpanan Lokal'), findsNothing);
     });
 
     testWidgets(
@@ -797,6 +830,1111 @@ void main() {
       expect(find.text('Posisi GPS siap'), findsOneWidget);
       expect(find.text('Plaza Ambarrukmo, Sleman'), findsOneWidget);
       expect(find.text('-7.78288, 110.36708'), findsOneWidget);
+      expect(MiniLiveParkingCard.previewZoom, greaterThanOrEqualTo(19.5));
+      expect(MiniLiveParkingCard.previewRadiusMeters, inInclusiveRange(10, 20));
+    });
+  });
+
+  group('Antislop UI/UX Audit Regressions', () {
+    tearDown(Get.reset);
+
+    test('AppTheme explicitly defines tonal secondaryContainer in both modes',
+        () {
+      const legacyM2Teal = Color(0xff03dac6);
+      expect(AppTheme.light.colorScheme.secondaryContainer, isNot(legacyM2Teal));
+      expect(AppTheme.dark.colorScheme.secondaryContainer, isNot(legacyM2Teal));
+      expect(
+        AppTheme.light.colorScheme.secondaryContainer,
+        AppColors.lightPrimaryTint,
+      );
+      expect(
+        AppTheme.light.colorScheme.onSecondaryContainer,
+        AppColors.lightPrimaryTintInk,
+      );
+      expect(
+        AppTheme.dark.colorScheme.secondaryContainer,
+        AppColors.darkPrimaryTint,
+      );
+      expect(
+        AppTheme.dark.colorScheme.onSecondaryContainer,
+        AppColors.darkPrimaryTintInk,
+      );
+    });
+
+    testWidgets(
+        'CountdownText shows overtime duration without duplicating Waktu habis',
+        (tester) async {
+      final start = DateTime(2026, 12, 1, 10, 0);
+      final end = DateTime(2026, 12, 1, 11, 0);
+      final now = DateTime(2026, 12, 1, 11, 5, 12);
+      final session = ParkingSession(
+        id: 'exp-1',
+        latitude: -7.78,
+        longitude: 110.36,
+        startAt: start,
+        endAt: end,
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: Scaffold(
+            body: Padding(
+              padding: const EdgeInsets.all(16),
+              child: CountdownText(session: session, now: now),
+            ),
+          ),
+        ),
+      );
+
+      expect(find.text('Waktu habis'), findsOneWidget);
+      expect(find.text('+00:05:12'), findsOneWidget);
+    });
+
+    testWidgets(
+        'MiniLiveParkingCard fallback survives 320px width at 2.0x text scale with >=44dp touch targets',
+        (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.dark,
+          home: MediaQuery(
+            data: const MediaQueryData(
+              size: Size(320, 640),
+              textScaler: TextScaler.linear(2.0),
+            ),
+            child: Scaffold(
+              body: SingleChildScrollView(
+                child: MiniLiveParkingCard(
+                  previewPosition: null,
+                  previewAddress: null,
+                  locationStatus: LocationReadinessStatus.permissionDenied,
+                  isLoadingPreview: false,
+                  isSavingNavigation: false,
+                  onSaveParking: () {},
+                  onRefreshLocation: () {},
+                  enableLiveTiles: false,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      expect(tester.takeException(), isNull);
+      final refreshBtn = find.byTooltip('Perbarui posisi peta sekitar');
+      expect(refreshBtn, findsOneWidget);
+      final size = tester.getSize(refreshBtn);
+      expect(size.width, greaterThanOrEqualTo(44));
+      expect(size.height, greaterThanOrEqualTo(44));
+    });
+
+    testWidgets('HistoryView empty state offers actionable CTA to Beranda',
+        (tester) async {
+      final storage = _InMemoryStorageService();
+      final photoService = _FakePhotoService();
+      final historyCtrl = HistoryController(
+        storage: storage,
+        photoService: photoService,
+      );
+      Get.put<StorageService>(storage);
+      Get.put<PhotoService>(photoService);
+      Get.put<HistoryController>(historyCtrl);
+
+      await tester.pumpWidget(
+        GetMaterialApp(
+          theme: AppTheme.light,
+          home: const HistoryView(),
+        ),
+      );
+
+      expect(find.text('Riwayat masih kosong'), findsOneWidget);
+      expect(find.text('Catat Parkir di Beranda'), findsOneWidget);
+    });
+  });
+
+  group('Profile Menu & Change Password', () {
+    tearDown(Get.reset);
+
+    test('AuthService.changePassword validates current password and updates hash',
+        () async {
+      final storage = _InMemoryStorageService();
+      final auth = AuthService(storage: storage);
+
+      final guestRes = await auth.changePassword(
+        currentPassword: 'old',
+        newPassword: 'newpassword1',
+      );
+      expect(guestRes.success, isFalse);
+
+      await auth.register(
+        name: 'Budi Santoso',
+        email: 'budi@parkir.id',
+        password: 'password123',
+      );
+
+      final wrongOld = await auth.changePassword(
+        currentPassword: 'salahpassword',
+        newPassword: 'passwordBaru1',
+      );
+      expect(wrongOld.success, isFalse);
+
+      final tooShort = await auth.changePassword(
+        currentPassword: 'password123',
+        newPassword: '123',
+      );
+      expect(tooShort.success, isFalse);
+
+      final samePass = await auth.changePassword(
+        currentPassword: 'password123',
+        newPassword: 'password123',
+      );
+      expect(samePass.success, isFalse);
+
+      final ok = await auth.changePassword(
+        currentPassword: 'password123',
+        newPassword: 'passwordBaru1',
+      );
+      expect(ok.success, isTrue);
+
+      await auth.logout();
+      final oldLogin = await auth.login(
+        email: 'budi@parkir.id',
+        password: 'password123',
+      );
+      expect(oldLogin.success, isFalse);
+
+      final newLogin = await auth.login(
+        email: 'budi@parkir.id',
+        password: 'passwordBaru1',
+      );
+      expect(newLogin.success, isTrue);
+    });
+
+    testWidgets(
+        'ProfileView displays clean profile menu without settings clutter and handles Change Password',
+        (tester) async {
+      final storage = _InMemoryStorageService();
+      final auth = AuthService(storage: storage);
+      await auth.register(
+        name: 'Rina Kusuma',
+        email: 'rina@parkir.id',
+        password: 'password123',
+        defaultVehicle: 'mobil',
+        plateNumber: 'AB 1234 XY',
+      );
+
+      Get.put<StorageService>(storage);
+      Get.put<AuthService>(auth);
+      Get.put<ProfileController>(
+        ProfileController(storage: storage, authService: auth),
+      );
+
+      await tester.pumpWidget(
+        GetMaterialApp(
+          theme: AppTheme.light,
+          home: const ProfileView(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Profil'), findsOneWidget);
+      expect(find.byTooltip('Pengaturan'), findsOneWidget);
+      expect(find.text('Rina Kusuma'), findsOneWidget);
+      expect(find.text('rina@parkir.id'), findsOneWidget);
+      expect(find.text('Mobil'), findsOneWidget);
+      expect(find.text('AB 1234 XY'), findsOneWidget);
+      expect(find.text('Tema Gelap'), findsOneWidget);
+      expect(find.text('Edit Profil'), findsOneWidget);
+      expect(find.text('Ganti Kata Sandi'), findsOneWidget);
+      expect(find.text('Keluar dari Akun'), findsOneWidget);
+
+      // No redundant Activity/History link or deep settings clutter on Profile screen
+      expect(find.text('Aktivitas'), findsNothing);
+      expect(find.text('Riwayat Parkir'), findsNothing);
+      expect(find.text('Pengingat dan Timer'), findsNothing);
+      expect(find.text('Tarif Parkir Default'), findsNothing);
+
+      // Quick dark theme toggle directly inside Profile persists to storage
+      await tester.tap(find.byType(Switch));
+      await tester.pumpAndSettle();
+      expect(storage.getSettings().isDarkMode, isTrue);
+
+      // Open Change Password bottom sheet & test inline validation + submit
+      await tester.scrollUntilVisible(find.text('Ganti Kata Sandi'), 120);
+      await tester.tap(find.text('Ganti Kata Sandi'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Ganti kata sandi'), findsOneWidget);
+
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Kata sandi saat ini'),
+        'salah123',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Kata sandi baru'),
+        'sandibaru99',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Konfirmasi kata sandi baru'),
+        'sandibaru99',
+      );
+      await tester.tap(find.widgetWithText(FilledButton, 'Simpan Sandi'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Kata sandi saat ini tidak cocok.'), findsOneWidget);
+
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Kata sandi saat ini'),
+        'password123',
+      );
+      await tester.tap(find.widgetWithText(FilledButton, 'Simpan Sandi'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Ganti kata sandi'), findsNothing);
+      expect(find.text('Kata sandi diperbarui'), findsOneWidget);
+
+      await tester.pump(const Duration(seconds: 4));
+      await tester.pumpAndSettle();
+
+      await auth.logout();
+      final relogin = await auth.login(
+        email: 'rina@parkir.id',
+        password: 'sandibaru99',
+      );
+      expect(relogin.success, isTrue);
+    });
+
+    testWidgets('ProfileView guest mode hides Change Password and Logout',
+        (tester) async {
+      final storage = _InMemoryStorageService();
+      final auth = AuthService(storage: storage);
+      await auth.loginAsGuest();
+
+      Get.put<StorageService>(storage);
+      Get.put<AuthService>(auth);
+      Get.put<ProfileController>(
+        ProfileController(storage: storage, authService: auth),
+      );
+
+      await tester.pumpWidget(
+        GetMaterialApp(
+          theme: AppTheme.dark,
+          home: const ProfileView(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Mode Tamu'), findsOneWidget);
+      expect(find.text('Masuk atau Daftar Akun'), findsOneWidget);
+      expect(find.text('Ganti Kata Sandi'), findsNothing);
+      expect(find.text('Keluar dari Akun'), findsNothing);
+      expect(find.byTooltip('Pengaturan'), findsOneWidget);
+    });
+  });
+
+  group('History Period Grouping (Harian, Mingguan, Bulanan)', () {
+    test(
+        'AppFormatters formats Indonesian day, week range, and month-year without intl locale',
+        () {
+      expect(
+        AppFormatters.formatDayDate(DateTime(2026, 12, 1)),
+        'Selasa, 1 Des 2026',
+      );
+      expect(
+        AppFormatters.formatWeekRange(
+          DateTime(2026, 11, 30),
+          DateTime(2026, 12, 6),
+        ),
+        '30 Nov - 6 Des 2026',
+      );
+      expect(
+        AppFormatters.formatWeekRange(
+          DateTime(2026, 11, 23),
+          DateTime(2026, 11, 29),
+        ),
+        '23 - 29 Nov 2026',
+      );
+      expect(
+        AppFormatters.formatWeekRange(
+          DateTime(2026, 12, 28),
+          DateTime(2027, 1, 3),
+        ),
+        '28 Des 2026 - 3 Jan 2027',
+      );
+      expect(
+        AppFormatters.formatMonthYear(DateTime(2026, 12, 1)),
+        'Desember 2026',
+      );
+    });
+
+    test(
+        'HistoryController groups sessions into Harian, Mingguan, and Bulanan and respects search',
+        () async {
+      final storage = _InMemoryStorageService();
+      final photoService = _FakePhotoService();
+      final now = DateTime(2026, 12, 1, 16, 0);
+
+      final todayEarly = ParkingSession(
+        id: '3001',
+        latitude: -7.78,
+        longitude: 110.36,
+        address: 'Plaza Ambarrukmo, Sleman',
+        note: 'B1-12',
+        vehicleType: 'mobil',
+        startAt: DateTime(2026, 12, 1, 9, 0),
+        finishedAt: DateTime(2026, 12, 1, 10, 0),
+        estimatedFee: 5000,
+        status: 'finished',
+      );
+      final todayLate = ParkingSession(
+        id: '3002',
+        latitude: -7.79,
+        longitude: 110.37,
+        address: 'Malioboro Mall, Yogyakarta',
+        note: 'Utara-04',
+        vehicleType: 'mobil',
+        startAt: DateTime(2026, 12, 1, 13, 0),
+        finishedAt: DateTime(2026, 12, 1, 14, 30),
+        estimatedFee: 6000,
+        status: 'finished',
+      );
+      final yesterday = ParkingSession(
+        id: '3003',
+        latitude: -7.76,
+        longitude: 110.39,
+        address: 'Pakuwon Mall, Sleman',
+        note: 'B2-08',
+        vehicleType: 'motor',
+        startAt: DateTime(2026, 11, 30, 14, 0),
+        finishedAt: DateTime(2026, 11, 30, 16, 0),
+        estimatedFee: 4000,
+        status: 'finished',
+      );
+      final lastWeek = ParkingSession(
+        id: '3004',
+        latitude: -7.789,
+        longitude: 110.363,
+        address: 'Stasiun Tugu, Yogyakarta',
+        note: 'Pintu Selatan',
+        vehicleType: 'motor',
+        startAt: DateTime(2026, 11, 26, 11, 0),
+        finishedAt: DateTime(2026, 11, 26, 12, 0),
+        estimatedFee: 3000,
+        status: 'finished',
+      );
+      final octSession = ParkingSession(
+        id: '3005',
+        latitude: -7.77,
+        longitude: 110.38,
+        address: 'Jogja City Mall, Sleman',
+        note: 'B1-02',
+        vehicleType: 'mobil',
+        startAt: DateTime(2026, 10, 15, 10, 0),
+        finishedAt: DateTime(2026, 10, 15, 12, 0),
+        estimatedFee: 7000,
+        status: 'finished',
+      );
+
+      await storage.saveHistory([
+        todayEarly,
+        todayLate,
+        yesterday,
+        lastWeek,
+        octSession,
+      ]);
+
+      final controller = HistoryController(
+        storage: storage,
+        photoService: photoService,
+        debounceDuration: const Duration(milliseconds: 50),
+        nowProvider: () => now,
+      );
+      controller.onInit();
+
+      expect(controller.selectedPeriod.value, HistoryPeriod.daily);
+      expect(controller.groupedSessions.length, 4);
+      expect(controller.groupedSessions[0].title, 'Hari ini');
+      expect(controller.groupedSessions[0].subtitle, 'Selasa, 1 Des 2026');
+      expect(controller.groupedSessions[0].sessions.map((s) => s.id),
+          ['3002', '3001']);
+      expect(controller.groupedSessions[0].totalFee, 11000);
+      expect(controller.groupedSessions[1].title, 'Kemarin');
+      expect(controller.groupedSessions[1].subtitle, 'Senin, 30 Nov 2026');
+      expect(controller.groupedSessions[2].title, 'Kamis, 26 Nov 2026');
+      expect(controller.groupedSessions[2].subtitle, isNull);
+      expect(controller.groupedSessions[3].title, 'Kamis, 15 Okt 2026');
+
+      controller.setPeriod(HistoryPeriod.weekly);
+      expect(controller.groupedSessions.length, 3);
+      expect(controller.groupedSessions[0].title, 'Minggu ini');
+      expect(controller.groupedSessions[0].subtitle, '30 Nov - 6 Des 2026');
+      expect(controller.groupedSessions[0].sessions.length, 3);
+      expect(controller.groupedSessions[0].totalFee, 15000);
+      expect(controller.groupedSessions[1].title, 'Minggu lalu');
+      expect(controller.groupedSessions[1].subtitle, '23 - 29 Nov 2026');
+      expect(controller.groupedSessions[1].totalFee, 3000);
+      expect(controller.groupedSessions[2].title, '12 - 18 Okt 2026');
+      expect(controller.groupedSessions[2].subtitle, isNull);
+      expect(controller.groupedSessions[2].totalFee, 7000);
+
+      controller.setPeriod(HistoryPeriod.monthly);
+      expect(controller.groupedSessions.length, 3);
+      expect(controller.groupedSessions[0].title, 'Desember 2026');
+      expect(controller.groupedSessions[0].subtitle, 'Bulan ini');
+      expect(controller.groupedSessions[0].totalFee, 11000);
+      expect(controller.groupedSessions[1].title, 'November 2026');
+      expect(controller.groupedSessions[1].subtitle, 'Bulan lalu');
+      expect(controller.groupedSessions[1].totalFee, 7000);
+      expect(controller.groupedSessions[2].title, 'Oktober 2026');
+      expect(controller.groupedSessions[2].subtitle, isNull);
+      expect(controller.groupedSessions[2].totalFee, 7000);
+
+      controller.onSearchChanged('malioboro');
+      await Future<void>.delayed(const Duration(milliseconds: 90));
+      expect(controller.groupedSessions.length, 1);
+      expect(controller.groupedSessions.first.title, 'Desember 2026');
+      expect(controller.groupedSessions.first.totalFee, 6000);
+
+      controller.onClose();
+    });
+
+    testWidgets(
+        'HistoryView switches Harian, Mingguan, Bulanan and renders at 320px 2.0x scale without overflow',
+        (tester) async {
+      tester.view.physicalSize = const Size(320, 640);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final storage = _InMemoryStorageService();
+      final photoService = _FakePhotoService();
+      await storage.saveHistory([
+        ParkingSession(
+          id: '4001',
+          latitude: -7.78,
+          longitude: 110.36,
+          address: 'Plaza Ambarrukmo, Sleman',
+          note: 'Lantai B1',
+          vehicleType: 'mobil',
+          startAt: DateTime(2026, 12, 1, 9, 0),
+          finishedAt: DateTime(2026, 12, 1, 10, 0),
+          estimatedFee: 5000,
+          status: 'finished',
+        ),
+        ParkingSession(
+          id: '4002',
+          latitude: -7.79,
+          longitude: 110.37,
+          address: 'Pakuwon Mall, Sleman',
+          note: 'Lantai B2',
+          vehicleType: 'motor',
+          startAt: DateTime(2026, 11, 30, 14, 0),
+          finishedAt: DateTime(2026, 11, 30, 15, 0),
+          estimatedFee: 3000,
+          status: 'finished',
+        ),
+        ParkingSession(
+          id: '4003',
+          latitude: -7.77,
+          longitude: 110.38,
+          address: 'Jogja City Mall, Sleman',
+          note: 'Outdoor',
+          vehicleType: 'mobil',
+          startAt: DateTime(2026, 10, 15, 11, 0),
+          finishedAt: DateTime(2026, 10, 15, 12, 0),
+          estimatedFee: 7000,
+          status: 'finished',
+        ),
+      ]);
+
+      final historyCtrl = HistoryController(
+        storage: storage,
+        photoService: photoService,
+        debounceDuration: const Duration(milliseconds: 50),
+        nowProvider: () => DateTime(2026, 12, 1, 16, 0),
+      );
+      Get.put<StorageService>(storage);
+      Get.put<PhotoService>(photoService);
+      Get.put<HistoryController>(historyCtrl);
+
+      await tester.pumpWidget(
+        MediaQuery(
+          data: const MediaQueryData(
+            size: Size(320, 640),
+            textScaler: TextScaler.linear(2.0),
+          ),
+          child: GetMaterialApp(
+            theme: AppTheme.light,
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context).copyWith(
+                textScaler: const TextScaler.linear(2.0),
+              ),
+              child: child!,
+            ),
+            home: const HistoryView(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(find.text('Harian'), findsOneWidget);
+      expect(find.text('Mingguan'), findsOneWidget);
+      expect(find.text('Bulanan'), findsOneWidget);
+
+      for (final label in ['Harian', 'Mingguan', 'Bulanan']) {
+        final tapBox = tester.getSize(
+          find.ancestor(
+            of: find.text(label),
+            matching: find.byType(InkWell),
+          ).first,
+        );
+        expect(tapBox.height, greaterThanOrEqualTo(44.0));
+      }
+
+      expect(find.text('Hari ini'), findsOneWidget);
+      expect(find.text('1 sesi · Rp 5.000'), findsOneWidget);
+
+      await tester.tap(find.text('Mingguan'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.text('Minggu ini'), findsOneWidget);
+      expect(find.text('2 sesi · Rp 8.000'), findsOneWidget);
+
+      await tester.tap(find.text('Bulanan'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.text('Desember 2026'), findsOneWidget);
+      expect(find.text('1 sesi · Rp 5.000'), findsOneWidget);
+    });
+  });
+
+  group('Per-Account Storage, Ongoing Notification, Quick-Fill & Home', () {
+    tearDown(Get.reset);
+
+    test(
+        'StorageService isolates history, active parking, and settings per account and migrates legacy keys once',
+        () async {
+      final legacySession = ParkingSession(
+        id: 'legacy-1',
+        latitude: -7.78,
+        longitude: 110.36,
+        note: 'Legacy Mall',
+        vehicleType: 'motor',
+        startAt: DateTime(2026, 11, 15, 9, 0),
+        finishedAt: DateTime(2026, 11, 15, 11, 0),
+        estimatedFee: 5000,
+        status: 'finished',
+      );
+      final userA = UserAccount(
+        id: 'usr_a',
+        name: 'User A',
+        email: 'a@email.com',
+        passwordHash: AuthService.hashPassword(
+          email: 'a@email.com',
+          password: 'password123',
+        ),
+        defaultVehicle: 'motor',
+        isGuest: false,
+        createdAt: DateTime(2026, 11, 1),
+      );
+
+      final backingMap = <String, dynamic>{
+        StorageService.registeredUsersKey: [userA.toJson()],
+        StorageService.currentUserKey: userA.toJson(),
+        StorageService.parkingHistoryKey: [legacySession.toJson()],
+        StorageService.appSettingsKey: const AppSettings(isDarkMode: true).toJson(),
+      };
+
+      final storage = StorageService(backingMap: backingMap);
+      await storage.init();
+
+      // Legacy entries migrated to User A scope and removed from global keys
+      expect(backingMap.containsKey(StorageService.parkingHistoryKey), isFalse);
+      expect(backingMap.containsKey(StorageService.appSettingsKey), isFalse);
+      expect(storage.getHistory().map((e) => e.id), ['legacy-1']);
+      expect(storage.getSettings().isDarkMode, isTrue);
+
+      final auth = AuthService(storage: storage);
+      auth.loadSession();
+      await auth.logout();
+
+      // Registering User B starts cleanly with empty history/active/default settings
+      final regB = await auth.register(
+        name: 'User B',
+        email: 'b@email.com',
+        password: 'password123',
+      );
+      expect(regB.success, isTrue);
+      expect(storage.getHistory(), isEmpty);
+      expect(storage.getActiveParking(), isNull);
+      expect(storage.getSettings().isDarkMode, isFalse);
+
+      final bSession = ParkingSession(
+        id: 'b-1',
+        latitude: -7.79,
+        longitude: 110.37,
+        note: 'Parkir User B',
+        vehicleType: 'mobil',
+        startAt: DateTime(2026, 12, 1, 10, 0),
+        status: 'active',
+      );
+      await storage.saveActiveParking(bSession);
+      await storage.saveHistory([
+        bSession.copyWith(
+          status: 'finished',
+          finishedAt: DateTime(2026, 12, 1, 12, 0),
+          estimatedFee: 8000,
+        ),
+      ]);
+      expect(storage.getHistory().map((e) => e.id), ['b-1']);
+      expect(storage.getActiveParking()?.id, 'b-1');
+
+      // Guest mode has its own separate scope
+      await auth.logout();
+      await auth.loginAsGuest();
+      expect(storage.getHistory(), isEmpty);
+      expect(storage.getActiveParking(), isNull);
+
+      // Logging back into User A restores User A's isolated data
+      await auth.logout();
+      final loginA = await auth.login(
+        email: 'a@email.com',
+        password: 'password123',
+      );
+      expect(loginA.success, isTrue);
+      expect(storage.getHistory().map((e) => e.id), ['legacy-1']);
+      expect(storage.getActiveParking(), isNull);
+      expect(storage.getSettings().isDarkMode, isTrue);
+    });
+
+    test('NotificationService builds clear ongoing bar copy for timed and timeless parking',
+        () {
+      final timed = ParkingSession(
+        id: 'on-1',
+        latitude: -7.78,
+        longitude: 110.36,
+        note: 'Basement B2',
+        vehicleType: 'mobil',
+        startAt: DateTime(2026, 12, 1, 10, 0),
+        endAt: DateTime(2026, 12, 1, 12, 0),
+        reminderMinutes: 10,
+      );
+      final timeless = ParkingSession(
+        id: 'on-2',
+        latitude: -7.78,
+        longitude: 110.36,
+        address: 'Plaza Ambarrukmo',
+        vehicleType: 'motor',
+        startAt: DateTime(2026, 12, 1, 10, 15),
+      );
+
+      final timedTitle = NotificationService.buildOngoingTitle(timed);
+      final timedBody = NotificationService.buildOngoingBody(timed);
+      expect(timedTitle, 'Parkir aktif (Mobil) - Basement B2');
+      expect(timedBody, 'Berakhir pukul 12:00, pengingat 10 mnt sebelum');
+      expect(timedTitle.contains('\u2014'), isFalse);
+      expect(timedBody.contains('\u2014'), isFalse);
+
+      expect(
+        NotificationService.buildOngoingTitle(timeless),
+        'Parkir aktif (Motor) - Plaza Ambarrukmo',
+      );
+      expect(
+        NotificationService.buildOngoingBody(timeless),
+        'Mulai pukul 10:15, tanpa batas waktu',
+      );
+    });
+
+    test('ProfileController.logout cancels active parking and ongoing notifications',
+        () async {
+      final storage = _InMemoryStorageService();
+      final auth = AuthService(storage: storage);
+      final notif = _FakeNotificationService();
+      await auth.register(
+        name: 'Siti',
+        email: 'siti@email.com',
+        password: 'password123',
+      );
+      await storage.saveActiveParking(
+        ParkingSession(
+          id: 'active-99',
+          latitude: -7.78,
+          longitude: 110.36,
+          startAt: DateTime(2026, 12, 1, 10, 0),
+          endAt: DateTime(2026, 12, 1, 12, 0),
+        ),
+      );
+
+      Get.put<StorageService>(storage);
+      Get.put<AuthService>(auth);
+      Get.put<NotificationService>(notif);
+      final profileCtrl = ProfileController(storage: storage, authService: auth);
+
+      await profileCtrl.logout();
+      expect(notif.cancelledSessionIds, ['active-99']);
+      expect(notif.cancelOngoingCount, 1);
+      expect(auth.isLoggedIn, isFalse);
+    });
+
+    testWidgets(
+        'SaveParkingView includes Isi cepat chips inside the form without 320px overflow',
+        (tester) async {
+      tester.view.physicalSize = const Size(320, 640);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final storage = _InMemoryStorageService();
+      Get.put<StorageService>(storage);
+      Get.put<PhotoService>(_FakePhotoService());
+      Get.put<NotificationService>(_FakeNotificationService());
+      Get.put<LocationService>(_FakeLocationService());
+      final saveCtrl = Get.put<SaveParkingController>(SaveParkingController());
+
+      await tester.pumpWidget(
+        GetMaterialApp(
+          theme: AppTheme.light,
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(
+              textScaler: const TextScaler.linear(2.0),
+            ),
+            child: child!,
+          ),
+          home: const SaveParkingView(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      await tester.scrollUntilVisible(
+        find.text('Isi cepat'),
+        80,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Isi cepat'), findsOneWidget);
+
+      await tester.scrollUntilVisible(
+        find.text('Mampir (30 mnt)'),
+        80,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.tap(find.text('Mampir (30 mnt)'));
+      await tester.pumpAndSettle();
+      expect(saveCtrl.selectedDuration.value, 30);
+      expect(saveCtrl.pricingMode.value, ParkingSession.pricingProgressive);
+
+      await tester.scrollUntilVisible(
+        find.text('Basement'),
+        80,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.tap(find.text('Basement'));
+      await tester.pumpAndSettle();
+      expect(saveCtrl.selectedDuration.value, 0);
+      expect(saveCtrl.noteController.text, contains('Basement'));
+
+      await tester.scrollUntilVisible(
+        find.text('Konser / Event'),
+        80,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.tap(find.text('Konser / Event'));
+      await tester.pumpAndSettle();
+      expect(saveCtrl.selectedDuration.value, 0);
+      expect(saveCtrl.pricingMode.value, ParkingSession.pricingFlat);
+      expect(saveCtrl.noteController.text, contains('Lapangan Konser'));
+      expect(
+        saveCtrl.notificationPreviewText,
+        contains('bilah notifikasi atas'),
+      );
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets(
+        'HomeView Beranda removes Mulai cepat and renders monthly summary cleanly at 320px 2.0x text scale',
+        (tester) async {
+      tester.view.physicalSize = const Size(320, 640);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final storage = _InMemoryStorageService();
+      final auth = AuthService(storage: storage);
+      await auth.register(
+        name: 'Budi Pratama',
+        email: 'budi@email.com',
+        password: 'password123',
+        defaultVehicle: 'mobil',
+      );
+      final now = DateTime.now();
+      final previousMonth = DateTime(now.year, now.month - 1, 10, 9, 0);
+      await storage.saveHistory([
+        ParkingSession(
+          id: 'm1',
+          latitude: -7.78,
+          longitude: 110.36,
+          note: 'Basement B1',
+          vehicleType: 'mobil',
+          startAt: now.subtract(const Duration(hours: 3)),
+          finishedAt: now.subtract(const Duration(hours: 1)),
+          estimatedFee: 8000,
+          status: 'finished',
+        ),
+        ParkingSession(
+          id: 'm2',
+          latitude: -7.79,
+          longitude: 110.37,
+          note: 'Parkir Utara',
+          vehicleType: 'motor',
+          startAt: now.subtract(const Duration(hours: 5)),
+          finishedAt: now.subtract(const Duration(hours: 4)),
+          estimatedFee: 3000,
+          status: 'finished',
+        ),
+        ParkingSession(
+          id: 'old-month',
+          latitude: -7.77,
+          longitude: 110.38,
+          note: 'Bulan Lalu',
+          vehicleType: 'mobil',
+          startAt: previousMonth,
+          finishedAt: previousMonth.add(const Duration(hours: 2)),
+          estimatedFee: 10000,
+          status: 'finished',
+        ),
+      ]);
+
+      final photoService = _FakePhotoService();
+      Get.put<StorageService>(storage);
+      Get.put<AuthService>(auth);
+      Get.put<PhotoService>(photoService);
+      Get.put<NotificationService>(_FakeNotificationService());
+      Get.put<GeocodingApiService>(
+        GeocodingApiService(
+          client: MockClient((_) async => http.Response('{}', 404)),
+        ),
+      );
+      Get.put<WeatherApiService>(
+        WeatherApiService(
+          client: MockClient((_) async => http.Response('{}', 404)),
+        ),
+      );
+      Get.put<LocationService>(_FakeLocationService());
+      Get.put<HistoryController>(
+        HistoryController(storage: storage, photoService: photoService),
+      );
+      Get.put<ProfileController>(
+        ProfileController(storage: storage, authService: auth),
+      );
+      Get.put<HomeController>(HomeController());
+
+      await tester.pumpWidget(
+        GetMaterialApp(
+          theme: AppTheme.light,
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(
+              textScaler: const TextScaler.linear(2.0),
+            ),
+            child: child!,
+          ),
+          home: const HomeView(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(AppTheme.light.chipTheme.showCheckmark, isFalse);
+      expect(AppTheme.dark.chipTheme.showCheckmark, isFalse);
+      expect(find.byTooltip('Aktifkan tema gelap'), findsOneWidget);
+      expect(find.textContaining(', Budi'), findsOneWidget);
+      expect(find.text('Mulai cepat'), findsNothing);
+
+      await tester.tap(find.byTooltip('Aktifkan tema gelap'));
+      await tester.pumpAndSettle();
+      expect(storage.getSettings().isDarkMode, isTrue);
+      expect(find.byTooltip('Aktifkan tema terang'), findsOneWidget);
+
+      await tester.scrollUntilVisible(
+        find.text('Ringkasan bulan ini'),
+        120,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Ringkasan bulan ini'), findsOneWidget);
+
+      await tester.scrollUntilVisible(
+        find.text('Rp 11.000'),
+        120,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('2 sesi'), findsOneWidget);
+      expect(find.text('Rp 11.000'), findsOneWidget);
+
+      await tester.scrollUntilVisible(
+        find.text('Default 2 jam · Pengingat 10 mnt'),
+        120,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Default 2 jam · Pengingat 10 mnt'), findsOneWidget);
+      expect(find.text('Tes Notifikasi'), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets(
+        'SplashView and Liquid Glass BrandSign render cleanly in Light and Dark themes',
+        (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: const MediaQuery(
+            data: MediaQueryData(
+              size: Size(360, 740),
+              disableAnimations: true,
+            ),
+            child: SplashView(),
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+      expect(find.byType(BrandSign), findsOneWidget);
+      expect(find.text('ParkirMana'), findsOneWidget);
+      expect(find.byType(LinearProgressIndicator), findsOneWidget);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.dark,
+          home: const MediaQuery(
+            data: MediaQueryData(
+              size: Size(360, 740),
+              disableAnimations: true,
+            ),
+            child: SplashView(),
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+      expect(find.byType(BrandSign), findsOneWidget);
+      expect(find.text('ParkirMana'), findsOneWidget);
+    });
+
+    test(
+        'SaveParkingController digital clock stepper and target end time work accurately',
+        () {
+      final storage = _InMemoryStorageService();
+      Get.put<StorageService>(storage);
+      Get.put<PhotoService>(_FakePhotoService());
+      Get.put<NotificationService>(_FakeNotificationService());
+      Get.put<LocationService>(_FakeLocationService());
+
+      final ctrl = SaveParkingController();
+      ctrl.onInit();
+
+      ctrl.selectDuration(SaveParkingController.customDurationCode);
+      expect(ctrl.customHours, 1);
+      expect(ctrl.customRemainingMinutes, 30);
+      expect(ctrl.formattedCustomDuration, '1 jam 30 menit');
+
+      ctrl.adjustCustomHours(1);
+      expect(ctrl.customMinutes.value, 150);
+      expect(ctrl.formattedCustomDuration, '2 jam 30 menit');
+
+      ctrl.adjustCustomMinutes(5);
+      expect(ctrl.customMinutes.value, 155);
+
+      final applied = ctrl.applyTargetEndTime(
+        const TimeOfDay(hour: 20, minute: 30),
+        referenceNow: DateTime(2026, 12, 1, 18, 0),
+      );
+      expect(applied, isTrue);
+      expect(ctrl.customMinutes.value, 150);
+      expect(ctrl.customDurationError.value, isNull);
+
+      final midnightApplied = ctrl.applyTargetEndTime(
+        const TimeOfDay(hour: 1, minute: 0),
+        referenceNow: DateTime(2026, 12, 1, 23, 0),
+      );
+      expect(midnightApplied, isTrue);
+      expect(ctrl.customMinutes.value, 120);
+
+      final tooLong = ctrl.applyTargetEndTime(
+        const TimeOfDay(hour: 21, minute: 30),
+        referenceNow: DateTime(2026, 12, 1, 8, 0),
+      );
+      expect(tooLong, isFalse);
+      expect(ctrl.customDurationError.value, isNotNull);
+
+      ctrl.onClose();
+    });
+
+    testWidgets(
+        'SaveParkingView Kustom duration displays digital Jam/Menit stepper and Pilih Jam Selesai without overflow',
+        (tester) async {
+      tester.view.physicalSize = const Size(320, 640);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final storage = _InMemoryStorageService();
+      Get.put<StorageService>(storage);
+      Get.put<PhotoService>(_FakePhotoService());
+      Get.put<NotificationService>(_FakeNotificationService());
+      Get.put<LocationService>(_FakeLocationService());
+      final saveCtrl = Get.put<SaveParkingController>(SaveParkingController());
+
+      await tester.pumpWidget(
+        GetMaterialApp(
+          theme: AppTheme.dark,
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(
+              textScaler: const TextScaler.linear(2.0),
+            ),
+            child: child!,
+          ),
+          home: const SaveParkingView(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.scrollUntilVisible(
+        find.text('Kustom'),
+        150,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.ensureVisible(find.text('Kustom'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Kustom'));
+      await tester.pumpAndSettle();
+
+      await tester.scrollUntilVisible(
+        find.text('Pilih Jam Selesai'),
+        150,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.ensureVisible(find.text('Pilih Jam Selesai'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Pilih Jam Selesai'), findsOneWidget);
+      expect(find.byTooltip('Tambah 1 jam'), findsOneWidget);
+      expect(find.byTooltip('Tambah 5 menit'), findsOneWidget);
+
+      await tester.ensureVisible(find.byTooltip('Tambah 1 jam'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Tambah 1 jam'));
+      await tester.pumpAndSettle();
+      expect(saveCtrl.customMinutes.value, 150);
+
+      await tester.ensureVisible(find.byTooltip('Tambah 5 menit'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Tambah 5 menit'));
+      await tester.pumpAndSettle();
+      expect(saveCtrl.customMinutes.value, 155);
+      expect(tester.takeException(), isNull);
     });
   });
 }

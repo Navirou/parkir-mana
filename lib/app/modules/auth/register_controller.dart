@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:parkir_mana/app/data/services/auth_service.dart';
+import 'package:parkir_mana/app/data/services/storage_service.dart';
 import 'package:parkir_mana/app/routes/app_routes.dart';
+import 'package:parkir_mana/utils/app_feedback.dart';
 
 class RegisterController extends GetxController {
   final AuthService _auth = Get.find<AuthService>();
@@ -111,12 +113,19 @@ class RegisterController extends GetxController {
         return;
       }
 
+      if (Get.isRegistered<StorageService>() && Get.context != null) {
+        final userSettings = Get.find<StorageService>().getSettings();
+        Get.changeThemeMode(
+          userSettings.isDarkMode ? ThemeMode.dark : ThemeMode.light,
+        );
+      }
+
       Get.offAllNamed(AppRoutes.home);
-      Get.snackbar(
-        'Akun siap dipakai',
-        'Halo ${result.user?.firstName ?? ''}, profil tersimpan di perangkat ini.',
-        snackPosition: SnackPosition.BOTTOM,
-        margin: const EdgeInsets.all(14),
+      AppFeedback.show(
+        title: 'Akun siap dipakai',
+        message:
+            'Halo ${result.user?.firstName ?? ''}, profil tersimpan di perangkat ini.',
+        tone: AppFeedbackTone.success,
       );
     } finally {
       isSubmitting.value = false;

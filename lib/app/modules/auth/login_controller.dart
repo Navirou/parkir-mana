@@ -3,6 +3,7 @@ import 'package:get/get.dart';
 import 'package:parkir_mana/app/data/services/auth_service.dart';
 import 'package:parkir_mana/app/data/services/storage_service.dart';
 import 'package:parkir_mana/app/routes/app_routes.dart';
+import 'package:parkir_mana/utils/app_feedback.dart';
 
 class LoginController extends GetxController {
   final AuthService _auth = Get.find<AuthService>();
@@ -23,7 +24,8 @@ class LoginController extends GetxController {
     super.onInit();
     isDarkMode.value = _storage.getSettings().isDarkMode;
     final args = Get.arguments;
-    if (args is Map<String, dynamic> && args['fromSettings'] == true) {
+    if (args is Map<String, dynamic> &&
+        (args['fromSettings'] == true || args['fromProfile'] == true)) {
       fromSettings.value = true;
     }
   }
@@ -92,12 +94,18 @@ class LoginController extends GetxController {
         return;
       }
 
+      final userSettings = _storage.getSettings();
+      if (Get.context != null) {
+        Get.changeThemeMode(
+          userSettings.isDarkMode ? ThemeMode.dark : ThemeMode.light,
+        );
+      }
+
       Get.offAllNamed(AppRoutes.home);
-      Get.snackbar(
-        'Selamat datang, ${result.user?.firstName ?? 'Pengguna'}',
-        'Sesi akun aktif di perangkat ini.',
-        snackPosition: SnackPosition.BOTTOM,
-        margin: const EdgeInsets.all(14),
+      AppFeedback.show(
+        title: 'Selamat datang, ${result.user?.firstName ?? 'Pengguna'}',
+        message: 'Sesi akun aktif di perangkat ini.',
+        tone: AppFeedbackTone.success,
       );
     } finally {
       isSubmitting.value = false;
@@ -109,6 +117,12 @@ class LoginController extends GetxController {
     isSubmitting.value = true;
     try {
       await _auth.loginAsGuest();
+      final guestSettings = _storage.getSettings();
+      if (Get.context != null) {
+        Get.changeThemeMode(
+          guestSettings.isDarkMode ? ThemeMode.dark : ThemeMode.light,
+        );
+      }
       Get.offAllNamed(AppRoutes.home);
     } finally {
       isSubmitting.value = false;

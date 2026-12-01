@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:get/get.dart';
 import 'package:parkir_mana/app/data/models/parking_session.dart';
+import 'package:parkir_mana/utils/formatters.dart';
 import 'package:timezone/data/latest_all.dart' as tz_data;
 import 'package:timezone/timezone.dart' as tz;
 
@@ -10,6 +11,12 @@ class NotificationService extends GetxService {
   static const String channelName = 'Pengingat Parkir';
   static const String channelDescription =
       'Notifikasi pengingat sebelum dan saat waktu parkir habis';
+
+  static const String ongoingChannelId = 'parkir_mana_active';
+  static const String ongoingChannelName = 'Status Parkir Aktif';
+  static const String ongoingChannelDescription =
+      'Menampilkan status parkir yang sedang berjalan di bilah notifikasi atas';
+  static const int ongoingNotificationId = 9001;
 
   final FlutterLocalNotificationsPlugin _plugin =
       FlutterLocalNotificationsPlugin();
@@ -22,6 +29,29 @@ class NotificationService extends GetxService {
   }
 
   static int expiredIdFor(String sessionId) => reminderIdFor(sessionId) + 1;
+
+  static String buildOngoingTitle(ParkingSession session) {
+    final vehicle = session.vehicleType == 'mobil' ? 'Mobil' : 'Motor';
+    final note = session.note?.trim() ?? '';
+    final address = session.address?.trim() ?? '';
+    final location = note.isNotEmpty ? note : address;
+    if (location.isNotEmpty) {
+      return 'Parkir aktif ($vehicle) - $location';
+    }
+    return 'Parkir aktif ($vehicle)';
+  }
+
+  static String buildOngoingBody(ParkingSession session) {
+    final endAt = session.endAt;
+    if (session.hasTimer && endAt != null) {
+      final endClock = AppFormatters.formatClock(endAt);
+      if (session.reminderMinutes > 0) {
+        return 'Berakhir pukul $endClock, pengingat ${session.reminderMinutes} mnt sebelum';
+      }
+      return 'Berakhir pukul $endClock';
+    }
+    return 'Mulai pukul ${AppFormatters.formatClock(session.startAt)}, tanpa batas waktu';
+  }
 
   Future<NotificationService> init() async {
     if (_initialized) return this;
@@ -40,6 +70,14 @@ class NotificationService extends GetxService {
         channelName,
         description: channelDescription,
         importance: Importance.high,
+      ),
+    );
+    await androidPlugin?.createNotificationChannel(
+      const AndroidNotificationChannel(
+        ongoingChannelId,
+        ongoingChannelName,
+        description: ongoingChannelDescription,
+        importance: Importance.low,
       ),
     );
 
@@ -84,18 +122,44 @@ class NotificationService extends GetxService {
     return granted ?? (await androidPlugin.areNotificationsEnabled() ?? true);
   }
 
-  /// Menjadwalkan pengingat awal & notifikasi saat waktu habis untuk [session].
-  /// Mengembalikan `false` bila izin notifikasi ditolak pengguna.
-  Future<bool> scheduleParkingNotifications(ParkingSession session) async {
+  Future<bool> _hasGrantedPermissions() async {
     if (!_initialized) await init();
+    if (defaultTargetPlatform != TargetPlatform.android) return true;
 
-    await cancelSessionNotifications(session.id);
+    final androidPlugin = _plugin.resolvePlatformSpecificImplementation<
+        AndroidFlutterLocalNotificationsPlugin>();
+    if (androidPlugin == null) return true;
+    return await androidPlugin.areNotificationsEnabled() ?? false;
+  }
 
+  Future<void> _showOngoingNotification(ParkingSession session) async {
+    const ongoingDetails = NotificationDetails(
+      android: AndroidNotificationDetails(
+        ongoingChannelId,
+        ongoingChannelName,
+        channelDescription: ongoingChannelDescription,
+        importance: Importance.low,
+        priority: Priority.low,
+        ongoing: true,
+        autoCancel: false,
+        onlyAlertOnce: true,
+        silent: true,
+        category: AndroidNotificationCategory.status,
+      ),
+    );
+
+    await _plugin.show(
+      id: ongoingNotificationId,
+      title: buildOngoingTitle(session),
+      body: buildOngoingBody(session),
+      notificationDetails: ongoingDetails,
+      payload: session.id,
+    );
+  }
+
+  Future<void> _scheduleTimerAlerts(ParkingSession session) async {
     final endAt = session.endAt;
-    if (!session.hasTimer || endAt == null) return true;
-
-    final permitted = await requestPermissions();
-    if (!permitted) return false;
+    if (!session.hasTimer || endAt == null) return;
 
     final scheduleMode = await _resolveAndroidScheduleMode();
     final now = DateTime.now();
@@ -138,12 +202,47 @@ class NotificationService extends GetxService {
         payload: session.id,
       );
     }
+  }
 
+  /// Menampilkan notifikasi status aktif di bilah atas serta menjadwalkan
+  /// pengingat awal dan batas waktu untuk [session].
+  /// Mengembalikan `false` bila izin notifikasi ditolak pengguna.
+  Future<bool> scheduleParkingNotifications(ParkingSession session) async {
+    if (!_initialized) await init();
+
+    await cancelSessionNotifications(session.id);
+
+    final permitted = await requestPermissions();
+    if (!permitted) return false;
+
+    await _showOngoingNotification(session);
+    await _scheduleTimerAlerts(session);
     return true;
+  }
+
+  /// Menyinkronkan notifikasi status parkir aktif tanpa memunculkan dialog izin
+  /// baru saat aplikasi dibuka atau ganti akun.
+  Future<void> syncActiveParkingNotification(ParkingSession? session) async {
+    if (session == null || !session.isActive) {
+      await cancelOngoingNotification();
+      return;
+    }
+    if (!await _hasGrantedPermissions()) return;
+
+    await _showOngoingNotification(session);
+    await _plugin.cancel(id: reminderIdFor(session.id));
+    await _plugin.cancel(id: expiredIdFor(session.id));
+    await _scheduleTimerAlerts(session);
+  }
+
+  Future<void> cancelOngoingNotification() async {
+    if (!_initialized) await init();
+    await _plugin.cancel(id: ongoingNotificationId);
   }
 
   Future<void> cancelSessionNotifications(String sessionId) async {
     if (!_initialized) await init();
+    await _plugin.cancel(id: ongoingNotificationId);
     await _plugin.cancel(id: reminderIdFor(sessionId));
     await _plugin.cancel(id: expiredIdFor(sessionId));
   }

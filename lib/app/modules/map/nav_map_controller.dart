@@ -23,6 +23,7 @@ class NavMapController extends GetxController {
   final bearingDegrees = RxnDouble();
   final isTracking = false.obs;
   final locationError = RxnString();
+  final hasTileError = false.obs;
   final currentZoom = 17.5.obs;
 
   late final ParkingSession session;
@@ -35,15 +36,30 @@ class NavMapController extends GetxController {
       distanceMeters.value != null &&
       _locationService.isNearby(distanceMeters.value!);
 
-  String get formattedDistance => distanceMeters.value != null
-      ? AppFormatters.formatDistance(distanceMeters.value!)
-      : '--';
+  String get formattedDistance {
+    if (distanceMeters.value != null) {
+      return AppFormatters.formatDistance(distanceMeters.value!);
+    }
+    if (locationError.value != null) {
+      return 'GPS nonaktif';
+    }
+    return 'Mencari...';
+  }
 
   String get bearingDescription {
+    if (locationError.value != null) {
+      return 'Aktifkan GPS untuk melihat jarak dan arah';
+    }
     final deg = bearingDegrees.value;
-    if (deg == null) return 'Menghitung arah...';
+    if (deg == null) return 'Mencari arah kendaraan...';
     final cardinal = AppFormatters.bearingToCardinal(deg);
     return '$cardinal (${deg.round()}°)';
+  }
+
+  void markTileError() {
+    if (!hasTileError.value) {
+      hasTileError.value = true;
+    }
   }
 
   @override
@@ -76,6 +92,7 @@ class NavMapController extends GetxController {
   Future<void> startTracking() async {
     await _positionSub?.cancel();
     _positionSub = null;
+    hasTileError.value = false;
 
     final status = await _locationService.ensurePermission();
     if (status != LocationReadinessStatus.ready) {

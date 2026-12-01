@@ -3,23 +3,25 @@ import 'package:flutter/material.dart';
 class AppColors {
   AppColors._();
 
-  // Light Mode: Daylight Parking Lot
-  static const lightBg = Color(0xFFF3F5F8);
+  // Light Mode: Crisp Daylight Mobility Signage
+  static const lightBg = Color(0xFFF1F4F9);
   static const lightSurface = Color(0xFFFFFFFF);
-  static const lightSurfaceTonal = Color(0xFFE7ECF3);
-  static const lightSurfaceSubtle = Color(0xFFEEF2F7);
-  static const lightBorder = Color(0xFFD4DCE6);
-  static const lightBorderStrong = Color(0xFF94A3B8);
-  static const lightInk = Color(0xFF0F1926);
-  static const lightInkMuted = Color(0xFF475569);
-  static const lightPrimary = Color(0xFF0B57D0);
+  static const lightSurfaceTonal = Color(0xFFE5ECF7);
+  static const lightSurfaceSubtle = Color(0xFFECF1F8);
+  static const lightBorder = Color(0xFFDCE3EE);
+  // Slate 500: >= 4.4:1 contrast on light surfaces (WCAG 1.4.11 non-text PASS)
+  static const lightBorderStrong = Color(0xFF64748B);
+  static const lightInk = Color(0xFF0B1526);
+  static const lightInkMuted = Color(0xFF4B5B73);
+  static const lightPrimary = Color(0xFF155DFC);
   static const lightPrimaryOn = Color(0xFFFFFFFF);
-  static const lightPrimaryTint = Color(0xFFE8F0FE);
-  static const lightPrimaryTintInk = Color(0xFF0842A0);
+  static const lightPrimaryTint = Color(0xFFEBF2FF);
+  static const lightPrimaryTintInk = Color(0xFF0F3FA8);
 
   static const lightAmberBg = Color(0xFFFEF3C7);
   static const lightAmberInk = Color(0xFF92400E);
-  static const lightAmberBorder = Color(0xFFF59E0B);
+  // Amber 700: >= 4.1:1 contrast on light surface/tonal (WCAG 1.4.11 PASS)
+  static const lightAmberBorder = Color(0xFFB45309);
 
   static const lightDanger = Color(0xFFB91C1C);
   static const lightDangerOn = Color(0xFFFFFFFF);
@@ -30,18 +32,18 @@ class AppColors {
   static const lightSuccessBg = Color(0xFFDCFCE7);
   static const lightSuccessInk = Color(0xFF166534);
 
-  // Dark Mode: Basement Parking Garage
-  static const darkBg = Color(0xFF0E131B);
-  static const darkSurface = Color(0xFF171F2C);
-  static const darkSurfaceTonal = Color(0xFF1E293B);
-  static const darkSurfaceSubtle = Color(0xFF131B26);
-  static const darkBorder = Color(0xFF2A3649);
+  // Dark Mode: Obsidian Basement Garage
+  static const darkBg = Color(0xFF090D14);
+  static const darkSurface = Color(0xFF121A27);
+  static const darkSurfaceTonal = Color(0xFF1C273B);
+  static const darkSurfaceSubtle = Color(0xFF101723);
+  static const darkBorder = Color(0xFF233047);
   static const darkBorderStrong = Color(0xFF64748B);
-  static const darkInk = Color(0xFFF1F5F9);
-  static const darkInkMuted = Color(0xFF94A3B8);
-  static const darkPrimary = Color(0xFF60A5FA);
-  static const darkPrimaryOn = Color(0xFF061529);
-  static const darkPrimaryTint = Color(0xFF1E293B);
+  static const darkInk = Color(0xFFF3F6FC);
+  static const darkInkMuted = Color(0xFF94A6C2);
+  static const darkPrimary = Color(0xFF5EA2FF);
+  static const darkPrimaryOn = Color(0xFF051329);
+  static const darkPrimaryTint = Color(0xFF1B2B45);
   static const darkPrimaryTintInk = Color(0xFF93C5FD);
 
   static const darkAmberBg = Color(0xFF3B2809);
@@ -56,6 +58,82 @@ class AppColors {
   static const darkSuccess = Color(0xFF4ADE80);
   static const darkSuccessBg = Color(0xFF0F2E1C);
   static const darkSuccessInk = Color(0xFFBBF7D0);
+
+  // Shared Media Overlay, Scrim, & Map Tokens (eliminates hardcoded UI literals)
+  static const photoCanvas = Color(0xFF080B10);
+  static const photoMutedIcon = Color(0xFF94A3B8);
+  static const photoDisabledIcon = Color(0xFF64748B);
+  static const scrimTransparent = Color(0x00080C12);
+  static const scrimTopSoft = Color(0x33080C12);
+  // >= 80% opacity over white ensures >= 8.9:1 text contrast (WCAG AA PASS)
+  static const scrimTextSafe = Color(0xCC080C12);
+  static const scrimBottomStrong = Color(0xF2080C12);
+  static const scrimBarStrong = Color(0xEB080B10);
+  static const scrimBarTransparent = Color(0x00080B10);
+  static const scrimBadgeBg = Color(0xE60F1926);
+  static const scrimControlBg = Color(0xEB171F2C);
+  static const scrimControlBorder = Color(0x47FFFFFF);
+  static const scrimInk = Color(0xFFFFFFFF);
+  static const scrimInkMuted = Color(0xFFE2E8F0);
+  static const scrimSuccessDot = Color(0xFF4ADE80);
+
+  static const mapMarkerBorder = Color(0xFFFFFFFF);
+  static const mapMarkerShadow = Color(0x400F1926);
+  static const mapPanelShadow = Color(0x140F1926);
+
+  // Sculpted signage depth & driver identity accents
+  static const heroCardShadowLight = Color(0x160F3FA8);
+  static const heroCardShadowDark = Color(0x52020617);
+  static const signageHeaderLight = Color(0xFFFFFFFF);
+  static const signageHeaderLightEnd = Color(0xFFE3EEFF);
+  static const signageHeaderLightBorder = Color(0xFFC7DAFA);
+  static const signageHeaderLightStripe = Color(0x14155DFC);
+  static const signageHeaderDark = Color(0xFF0F1E36);
+  static const signageHeaderDarkEnd = Color(0xFF193054);
+  static const signageHeaderStripe = Color(0x12FFFFFF);
+  static const signageHeaderInk = Color(0xFFFFFFFF);
+  static const signageHeaderMuted = Color(0xFFBFDBFE);
+  static const signageHeaderBorder = Color(0x33FFFFFF);
+  static const signageSignalAmber = Color(0xFFFBBF24);
+  static const plateBgLight = Color(0xFF0F1926);
+  static const plateInkLight = Color(0xFFFFFFFF);
+  static const plateBgDark = Color(0xFFE2E8F0);
+  static const plateInkDark = Color(0xFF0F1926);
+
+  // iOS Liquid Glass Brand Icon tokens (light luminous cobalt & dark smoked glass)
+  static const glassIconLightTop = Color(0xFF52A5FF);
+  static const glassIconLightMid = Color(0xFF155DFC);
+  static const glassIconLightBottom = Color(0xFF0B3AA8);
+  static const glassIconDarkTop = Color(0xFF1F3D6E);
+  static const glassIconDarkMid = Color(0xFF102344);
+  static const glassIconDarkBottom = Color(0xFF091428);
+  static const glassIconSheenLightTop = Color(0x88FFFFFF);
+  static const glassIconSheenLightMid = Color(0x1EFFFFFF);
+  static const glassIconSheenDarkTop = Color(0x52BAE6FD);
+  static const glassIconSheenDarkMid = Color(0x1260A5FA);
+  static const glassIconSheenClear = Color(0x00FFFFFF);
+  static const glassIconRimLightStart = Color(0xD9FFFFFF);
+  static const glassIconRimLightMid = Color(0x45FFFFFF);
+  static const glassIconRimLightEnd = Color(0x8093C5FD);
+  static const glassIconRimDarkStart = Color(0x99E0F2FE);
+  static const glassIconRimDarkMid = Color(0x2860A5FA);
+  static const glassIconRimDarkEnd = Color(0x6693C5FD);
+  static const glassIconShadowLight = Color(0x3D155DFC);
+  static const glassIconShadowDark = Color(0x66020617);
+  static const glassIconGlyphLight = Color(0xFFFFFFFF);
+  static const glassIconGlyphDark = Color(0xFFEFF6FF);
+  static const glassIconGlyphShadow = Color(0x40071B3D);
+  static const splashHaloLight = Color(0x24155DFC);
+  static const splashHaloDark = Color(0x2E5EA2FF);
+
+  /// Dark basement matrix for OpenStreetMap raster tiles in Dark Mode:
+  /// inverts brightness while preserving cool basement blue-slate legibility.
+  static const ColorFilter darkMapTileFilter = ColorFilter.matrix(<double>[
+    -0.82, 0, 0, 0, 224,
+    0, -0.82, 0, 0, 228,
+    0, 0, -0.78, 0, 236,
+    0, 0, 0, 1, 0,
+  ]);
 }
 
 class AppSemanticColors extends ThemeExtension<AppSemanticColors> {

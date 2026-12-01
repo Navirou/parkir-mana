@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:parkir_mana/app/data/models/parking_session.dart';
 import 'package:parkir_mana/app/theme/app_colors.dart';
+import 'package:parkir_mana/app/theme/app_tokens.dart';
 import 'package:parkir_mana/utils/formatters.dart';
 
 class CountdownText extends StatelessWidget {
@@ -40,10 +41,11 @@ class CountdownText extends StatelessWidget {
     final totalMs = endAt.difference(session.startAt).inMilliseconds;
 
     if (remaining <= Duration.zero) {
+      final overtime = remaining.abs();
       return _buildLayout(
         context: context,
-        label: 'Batas waktu parkir terlewati',
-        value: 'Waktu habis',
+        label: 'Lewat batas waktu (sejak ${AppFormatters.formatClock(endAt)})',
+        value: '+${AppFormatters.formatCountdown(overtime)}',
         valueColor: theme.colorScheme.error,
         badgeLabel: 'Waktu habis',
         badgeIcon: Icons.warning_amber_rounded,
@@ -65,7 +67,9 @@ class CountdownText extends StatelessWidget {
       value: AppFormatters.formatCountdown(remaining),
       valueColor: isWarning ? semantic.amberInk : theme.colorScheme.onSurface,
       badgeLabel: isWarning ? 'Segera habis' : 'Aktif',
-      badgeIcon: isWarning ? Icons.notifications_active_outlined : Icons.schedule,
+      badgeIcon: isWarning
+          ? Icons.notifications_active_rounded
+          : Icons.schedule_rounded,
       badgeBg: isWarning ? semantic.amberBg : semantic.primaryTint,
       badgeInk: isWarning ? semantic.amberInk : semantic.primaryTintInk,
       progress: ratio,
@@ -85,6 +89,7 @@ class CountdownText extends StatelessWidget {
     required double? progress,
     required Color barColor,
   }) {
+    final theme = Theme.of(context);
     final semantic = context.semantic;
 
     return Column(
@@ -99,20 +104,15 @@ class CountdownText extends StatelessWidget {
                 children: [
                   Text(
                     label,
-                    style: TextStyle(
+                    style: theme.textTheme.bodySmall?.copyWith(
                       fontSize: 13,
                       fontWeight: FontWeight.w600,
-                      color: semantic.inkMuted,
                     ),
                   ),
-                  const SizedBox(height: 4),
+                  const SizedBox(height: AppSpacing.xs),
                   Text(
                     value,
-                    style: TextStyle(
-                      fontSize: 30,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: -0.8,
-                      height: 1.1,
+                    style: theme.textTheme.displaySmall?.copyWith(
                       color: valueColor,
                       fontFeatures: const [FontFeature.tabularFigures()],
                     ),
@@ -125,7 +125,7 @@ class CountdownText extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
               decoration: BoxDecoration(
                 color: badgeBg,
-                borderRadius: BorderRadius.circular(999),
+                borderRadius: AppRadii.brPill,
               ),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
@@ -134,9 +134,7 @@ class CountdownText extends StatelessWidget {
                   const SizedBox(width: 5),
                   Text(
                     badgeLabel,
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
+                    style: theme.textTheme.labelMedium?.copyWith(
                       color: badgeInk,
                     ),
                   ),
@@ -146,9 +144,9 @@ class CountdownText extends StatelessWidget {
           ],
         ),
         if (progress != null) ...[
-          const SizedBox(height: 12),
+          const SizedBox(height: AppSpacing.md),
           ClipRRect(
-            borderRadius: BorderRadius.circular(999),
+            borderRadius: AppRadii.brPill,
             child: LinearProgressIndicator(
               value: progress,
               minHeight: 6,

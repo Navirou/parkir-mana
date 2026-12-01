@@ -17,15 +17,17 @@ class SplashController extends GetxController {
   String get _nextRoute =>
       _auth.isLoggedIn ? AppRoutes.home : AppRoutes.login;
 
-  Future<void> _prepareAndNavigate() async {
+  void _prepareAndNavigate() {
+    _auth.loadSession();
     final settings = _storage.getSettings();
     Get.changeThemeMode(settings.isDarkMode ? ThemeMode.dark : ThemeMode.light);
-    _auth.loadSession();
 
-    await Future<void>.delayed(const Duration(milliseconds: 900));
-    if (Get.currentRoute == AppRoutes.splash) {
-      Get.offAllNamed(_nextRoute);
-    }
+    // Navigate on next frame with zero artificial blocking delay (R-19).
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!isClosed && Get.currentRoute == AppRoutes.splash) {
+        Get.offAllNamed(_nextRoute);
+      }
+    });
   }
 
   void openHomeNow() {

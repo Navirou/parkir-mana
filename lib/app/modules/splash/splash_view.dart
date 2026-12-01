@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:parkir_mana/app/modules/splash/splash_controller.dart';
 import 'package:parkir_mana/app/theme/app_colors.dart';
+import 'package:parkir_mana/app/theme/app_tokens.dart';
 import 'package:parkir_mana/app/widgets/brand_sign.dart';
 
 class SplashView extends GetView<SplashController> {
@@ -11,9 +12,11 @@ class SplashView extends GetView<SplashController> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final semantic = context.semantic;
+    final isDark = theme.brightness == Brightness.dark;
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
 
     return Scaffold(
-      backgroundColor: theme.colorScheme.surface,
+      backgroundColor: theme.scaffoldBackgroundColor,
       body: SafeArea(
         child: Center(
           child: Padding(
@@ -21,32 +24,44 @@ class SplashView extends GetView<SplashController> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const BrandSign(size: 72),
-                const SizedBox(height: 20),
+                Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: RadialGradient(
+                      colors: [
+                        isDark
+                            ? AppColors.splashHaloDark
+                            : AppColors.splashHaloLight,
+                        AppColors.glassIconSheenClear,
+                      ],
+                    ),
+                  ),
+                  child: const BrandSign(size: 84),
+                ),
+                const SizedBox(height: AppSpacing.lg),
                 Text(
                   'ParkirMana',
-                  style: theme.textTheme.headlineMedium?.copyWith(
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: -0.6,
-                  ),
+                  style: theme.textTheme.headlineMedium,
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: AppSpacing.xs),
                 Text(
                   'Lupa parkir di mana? Buka ParkirMana, lihat fotonya.',
                   textAlign: TextAlign.center,
                   style: theme.textTheme.bodyMedium?.copyWith(
                     color: semantic.inkMuted,
-                    height: 1.5,
                   ),
                 ),
-                const SizedBox(height: 24),
+                const SizedBox(height: AppSpacing.xl),
                 SizedBox(
-                  width: 140,
+                  width: 96,
                   child: ClipRRect(
-                    borderRadius: BorderRadius.circular(999),
+                    borderRadius: AppRadii.brPill,
                     child: LinearProgressIndicator(
-                      minHeight: 4,
+                      value: reduceMotion ? 0.65 : null,
+                      minHeight: 3.5,
                       backgroundColor: semantic.surfaceTonal,
+                      color: theme.colorScheme.primary,
                     ),
                   ),
                 ),

@@ -1,0 +1,97 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="288dp"
+    android:height="288dp"
+    android:viewportWidth="288"
+    android:viewportHeight="288">
+
+    <!-- Subtle daylight blue halo behind icon (safely inside Android 12 160dp circular mask) -->
+    <path
+        android:fillColor="#1A155DFC"
+        android:pathData="M144,72 a72,72 0 1,0 0,144 a72,72 0 1,0 0,-144 Z" />
+
+    <!-- iOS Liquid Glass squircle tile centered at (144,144), 108x108 rx 30 -->
+    <path
+        android:pathData="M120,90 L168,90 Q198,90 198,120 L198,168 Q198,198 168,198 L120,198 Q90,198 90,168 L90,120 Q90,90 120,90 Z"
+        android:strokeWidth="2.4">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="90"
+                android:startY="90"
+                android:endX="198"
+                android:endY="198">
+                <item android:offset="0.0" android:color="#FF52A5FF" />
+                <item android:offset="0.52" android:color="#FF155DFC" />
+                <item android:offset="1.0" android:color="#FF0B3AA8" />
+            </gradient>
+        </aapt:attr>
+        <aapt:attr name="android:strokeColor">
+            <gradient
+                android:type="linear"
+                android:startX="90"
+                android:startY="90"
+                android:endX="198"
+                android:endY="198">
+                <item android:offset="0.0" android:color="#E0FFFFFF" />
+                <item android:offset="0.5" android:color="#45FFFFFF" />
+                <item android:offset="1.0" android:color="#8093C5FD" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Curved upper-left Liquid Glass specular sheen -->
+    <path android:pathData="M120,91.5 L168,91.5 Q196.5,91.5 196.5,120 L196.5,127 Q142,150 91.5,137 L91.5,120 Q91.5,91.5 120,91.5 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="94"
+                android:startY="91"
+                android:endX="178"
+                android:endY="148">
+                <item android:offset="0.0" android:color="#82FFFFFF" />
+                <item android:offset="0.55" android:color="#1EFFFFFF" />
+                <item android:offset="1.0" android:color="#00FFFFFF" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Inner glass refraction frame -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeWidth="1.6"
+        android:pathData="M122,100 L166,100 Q188,100 188,122 L188,166 Q188,188 166,188 L122,188 Q100,188 100,166 L100,122 Q100,100 122,100 Z">
+        <aapt:attr name="android:strokeColor">
+            <gradient
+                android:type="linear"
+                android:startX="100"
+                android:startY="100"
+                android:endX="188"
+                android:endY="188">
+                <item android:offset="0.0" android:color="#B5FFFFFF" />
+                <item android:offset="0.5" android:color="#30FFFFFF" />
+                <item android:offset="1.0" android:color="#6693C5FD" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Soft optical shadow behind P glyph -->
+    <path
+        android:fillColor="#38071B3D"
+        android:fillType="evenOdd"
+        android:pathData="M123,118.5 L144,118.5 C155.2,118.5 162.8,125.7 162.8,137.2 C162.8,148.8 155.2,156 144,156 L135,156 L135,172.5 L123,172.5 Z M135,129 L135,145.5 L143.2,145.5 C148.5,145.5 151.2,142.2 151.2,137.2 C151.2,132.3 148.5,129 143.2,129 Z" />
+
+    <!-- Crisp white geometric P glyph -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M123,116 L144,116 C155.2,116 162.8,123.2 162.8,134.8 C162.8,146.3 155.2,153.5 144,153.5 L135,153.5 L135,170 L123,170 Z M135,126.5 L135,143 L143.2,143 C148.5,143 151.2,139.7 151.2,134.8 C151.2,129.8 148.5,126.5 143.2,126.5 Z" />
+
+    <!-- Signal amber precision pin dot -->
+    <path
+        android:fillColor="#FFFBBF24"
+        android:strokeColor="#CCFFFFFF"
+        android:strokeWidth="1.8"
+        android:pathData="M167,156 a7.2,7.2 0 1,0 0,14.4 a7.2,7.2 0 1,0 0,-14.4 Z" />
+</vector>

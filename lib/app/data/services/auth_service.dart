@@ -241,6 +241,69 @@ class AuthService extends GetxService {
     );
   }
 
+  Future<AuthResult> changePassword({
+    required String currentPassword,
+    required String newPassword,
+  }) async {
+    final current = currentUser.value;
+    if (current == null || current.isGuest) {
+      return const AuthResult(
+        success: false,
+        message: 'Fitur ganti kata sandi hanya tersedia untuk akun terdaftar.',
+      );
+    }
+    if (currentPassword.isEmpty) {
+      return const AuthResult(
+        success: false,
+        message: 'Kata sandi saat ini wajib diisi.',
+      );
+    }
+
+    final currentHash = hashPassword(
+      email: current.email,
+      password: currentPassword,
+    );
+    if (current.passwordHash != currentHash) {
+      return const AuthResult(
+        success: false,
+        message: 'Kata sandi saat ini tidak cocok.',
+      );
+    }
+    if (newPassword.length < 6) {
+      return const AuthResult(
+        success: false,
+        message: 'Kata sandi baru minimal 6 karakter.',
+      );
+    }
+    if (newPassword == currentPassword) {
+      return const AuthResult(
+        success: false,
+        message: 'Kata sandi baru harus berbeda dari kata sandi saat ini.',
+      );
+    }
+
+    final updated = current.copyWith(
+      passwordHash: hashPassword(
+        email: current.email,
+        password: newPassword,
+      ),
+    );
+
+    final users = _storage.getRegisteredUsers();
+    final nextUsers = users
+        .map((u) => u.id == current.id ? updated : u)
+        .toList();
+    await _storage.saveRegisteredUsers(nextUsers);
+    await _storage.saveCurrentUser(updated);
+    currentUser.value = updated;
+
+    return AuthResult(
+      success: true,
+      message: 'Kata sandi berhasil diperbarui.',
+      user: updated,
+    );
+  }
+
   Future<void> logout() async {
     await _storage.clearCurrentUser();
     currentUser.value = null;

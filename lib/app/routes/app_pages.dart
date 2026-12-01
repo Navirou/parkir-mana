@@ -10,6 +10,8 @@ import 'package:parkir_mana/app/modules/home/home_view.dart';
 import 'package:parkir_mana/app/modules/map/nav_map_binding.dart';
 import 'package:parkir_mana/app/modules/map/nav_map_view.dart';
 import 'package:parkir_mana/app/modules/photo_viewer/photo_viewer_view.dart';
+import 'package:parkir_mana/app/modules/profile/profile_binding.dart';
+import 'package:parkir_mana/app/modules/profile/profile_view.dart';
 import 'package:parkir_mana/app/modules/save_parking/save_parking_binding.dart';
 import 'package:parkir_mana/app/modules/save_parking/save_parking_view.dart';
 import 'package:parkir_mana/app/modules/settings/settings_binding.dart';
@@ -66,6 +68,11 @@ class AppPages {
     GetPage(
       name: AppRoutes.historyDetail,
       page: () => const HistoryDetailView(),
+    ),
+    GetPage(
+      name: AppRoutes.profile,
+      page: () => const ProfileView(),
+      binding: ProfileBinding(),
     ),
     GetPage(
       name: AppRoutes.settings,

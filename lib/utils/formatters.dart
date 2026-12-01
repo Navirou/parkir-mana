@@ -61,7 +61,14 @@ class AppFormatters {
     required Duration elapsed,
     required String vehicleType,
     required AppSettings settings,
+    String pricingMode = 'progressive',
   }) {
+    if (pricingMode == 'flat') {
+      return vehicleType == 'mobil'
+          ? settings.eventCarFlatRate
+          : settings.eventMotorFlatRate;
+    }
+
     final firstRate = vehicleType == 'mobil'
         ? settings.carFirstHourRate
         : settings.motorFirstHourRate;
@@ -81,6 +88,74 @@ class AppFormatters {
         .format(amount)
         .replaceAll(',', '.');
     return 'Rp $formatted';
+  }
+
+  static const List<String> _shortMonths = [
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'Mei',
+    'Jun',
+    'Jul',
+    'Agu',
+    'Sep',
+    'Okt',
+    'Nov',
+    'Des',
+  ];
+
+  static const List<String> _fullMonths = [
+    'Januari',
+    'Februari',
+    'Maret',
+    'April',
+    'Mei',
+    'Juni',
+    'Juli',
+    'Agustus',
+    'September',
+    'Oktober',
+    'November',
+    'Desember',
+  ];
+
+  static const List<String> _weekdays = [
+    'Senin',
+    'Selasa',
+    'Rabu',
+    'Kamis',
+    'Jumat',
+    'Sabtu',
+    'Minggu',
+  ];
+
+  static String formatShortMonth(int month) => _shortMonths[month - 1];
+
+  static String formatFullMonth(int month) => _fullMonths[month - 1];
+
+  static String formatWeekday(DateTime date) => _weekdays[date.weekday - 1];
+
+  static String formatDayDate(DateTime date) {
+    final dayName = formatWeekday(date);
+    final monthName = formatShortMonth(date.month);
+    return '$dayName, ${date.day} $monthName ${date.year}';
+  }
+
+  static String formatWeekRange(DateTime start, DateTime end) {
+    final startMonth = formatShortMonth(start.month);
+    final endMonth = formatShortMonth(end.month);
+    if (start.year == end.year && start.month == end.month) {
+      return '${start.day} - ${end.day} $endMonth ${end.year}';
+    }
+    if (start.year == end.year) {
+      return '${start.day} $startMonth - ${end.day} $endMonth ${end.year}';
+    }
+    return '${start.day} $startMonth ${start.year} - ${end.day} $endMonth ${end.year}';
+  }
+
+  static String formatMonthYear(DateTime date) {
+    return '${formatFullMonth(date.month)} ${date.year}';
   }
 
   static String formatFileSize(int bytes) {

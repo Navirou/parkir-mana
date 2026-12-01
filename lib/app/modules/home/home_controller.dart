@@ -17,8 +17,11 @@ import 'package:parkir_mana/app/data/services/photo_service.dart';
 import 'package:parkir_mana/app/data/services/storage_service.dart';
 import 'package:parkir_mana/app/data/services/weather_api_service.dart';
 import 'package:parkir_mana/app/modules/history/history_controller.dart';
+import 'package:parkir_mana/app/modules/profile/profile_controller.dart';
 import 'package:parkir_mana/app/modules/settings/settings_controller.dart';
 import 'package:parkir_mana/app/routes/app_routes.dart';
+import 'package:parkir_mana/app/widgets/mini_live_parking_card.dart';
+import 'package:parkir_mana/utils/app_feedback.dart';
 import 'package:parkir_mana/utils/formatters.dart';
 
 class HomeController extends GetxController {
@@ -69,40 +72,69 @@ class HomeController extends GetxController {
     super.onClose();
   }
 
-  String get greetingTitle {
+  String get greetingSalutation {
     final hour = DateTime.now().hour;
-    final String salutation;
-    if (hour >= 4 && hour < 11) {
-      salutation = 'Selamat pagi';
-    } else if (hour >= 11 && hour < 15) {
-      salutation = 'Selamat siang';
-    } else if (hour >= 15 && hour < 18) {
-      salutation = 'Selamat sore';
-    } else {
-      salutation = 'Selamat malam';
-    }
-
-    final user = currentUser.value;
-    if (user != null && !user.isGuest) {
-      return '$salutation, ${user.firstName}';
-    }
-    return '$salutation, siap parkir?';
+    if (hour >= 4 && hour < 11) return 'Selamat pagi';
+    if (hour >= 11 && hour < 15) return 'Selamat siang';
+    if (hour >= 15 && hour < 18) return 'Selamat sore';
+    return 'Selamat malam';
   }
 
-  String get activeVehicleTariffSummary {
+  String get greetingDateLabel => AppFormatters.formatDayDate(DateTime.now());
+
+  String get greetingHeadline {
+    final user = currentUser.value;
+    if (user != null && !user.isGuest) {
+      return user.firstName;
+    }
+    return 'Siap parkir?';
+  }
+
+  String get greetingTitle {
+    final user = currentUser.value;
+    if (user != null && !user.isGuest) {
+      return '$greetingSalutation, ${user.firstName}';
+    }
+    return '$greetingSalutation, siap parkir?';
+  }
+
+  String? get activePlateNumber {
+    final plate = currentUser.value?.plateNumber?.trim();
+    return (plate != null && plate.isNotEmpty) ? plate : null;
+  }
+
+  String get activeVehicleTariffLabel {
     final user = currentUser.value;
     final cfg = settings.value;
     final isCar = user?.defaultVehicle == 'mobil';
     final vehicleLabel = isCar ? 'Mobil' : 'Motor';
     final firstHourRate =
         isCar ? cfg.carFirstHourRate : cfg.motorFirstHourRate;
-    final plate = user?.plateNumber;
-    final rateText = '${AppFormatters.formatRupiah(firstHourRate)} jam pertama';
+    return '$vehicleLabel · ${AppFormatters.formatRupiah(firstHourRate)}/jam';
+  }
 
-    if (plate != null && plate.isNotEmpty) {
-      return '$vehicleLabel, $plate, $rateText';
+  String get activeVehicleTariffSummary {
+    final plate = activePlateNumber;
+    if (plate != null) {
+      return '$activeVehicleTariffLabel · $plate';
     }
-    return '$vehicleLabel, $rateText';
+    return activeVehicleTariffLabel;
+  }
+
+  Future<void> toggleTheme() async {
+    final next = !settings.value.isDarkMode;
+    final updated = settings.value.copyWith(isDarkMode: next);
+    settings.value = updated;
+    await _storage.saveSettings(updated);
+    if (Get.isRegistered<ProfileController>()) {
+      Get.find<ProfileController>().isDarkMode.value = next;
+    }
+    if (Get.isRegistered<SettingsController>()) {
+      Get.find<SettingsController>().loadSettings();
+    }
+    if (Get.context != null) {
+      Get.changeThemeMode(next ? ThemeMode.dark : ThemeMode.light);
+    }
   }
 
   int get totalHistoryEstimatedFee {
@@ -113,9 +145,54 @@ class HomeController extends GetxController {
             elapsed: session.elapsed,
             vehicleType: session.vehicleType,
             settings: cfg,
+            pricingMode: session.pricingMode,
           );
       return sum + fee;
     });
+  }
+
+  List<ParkingSession> get thisMonthHistory {
+    final now = DateTime.now();
+    return history
+        .where(
+          (session) =>
+              session.startAt.year == now.year &&
+              session.startAt.month == now.month,
+        )
+        .toList();
+  }
+
+  int get thisMonthSessionCount => thisMonthHistory.length;
+
+  int get thisMonthEstimatedFee {
+    final cfg = settings.value;
+    return thisMonthHistory.fold<int>(0, (sum, session) {
+      final fee = session.estimatedFee ??
+          AppFormatters.calculateParkingFee(
+            elapsed: session.elapsed,
+            vehicleType: session.vehicleType,
+            settings: cfg,
+            pricingMode: session.pricingMode,
+          );
+      return sum + fee;
+    });
+  }
+
+  String get thisMonthLabel => AppFormatters.formatMonthYear(DateTime.now());
+
+  String get activePreferenceSummary {
+    final cfg = settings.value;
+    final durLabel = cfg.defaultDurationMinutes <= 0
+        ? 'Tanpa timer'
+        : cfg.defaultDurationMinutes < 60
+            ? '${cfg.defaultDurationMinutes} mnt'
+            : '${cfg.defaultDurationMinutes ~/ 60} jam';
+    return 'Default $durLabel · Pengingat ${cfg.reminderMinutes} mnt';
+  }
+
+  Future<void> openSettings() async {
+    await Get.toNamed(AppRoutes.settings);
+    syncSettings(_storage.getSettings());
   }
 
   void loadLocalData() {
@@ -125,13 +202,22 @@ class HomeController extends GetxController {
     _syncTicker(activeParking.value);
 
     if (activeParking.value != null) {
+      unawaited(
+        _notificationService.syncActiveParkingNotification(
+          activeParking.value,
+        ),
+      );
       unawaited(refreshAddressAndWeather(showFeedback: false));
     } else {
+      unawaited(_notificationService.cancelOngoingNotification());
       unawaited(refreshPreviewLocation(requestPermission: false));
     }
   }
 
-  Future<void> refreshPreviewLocation({bool requestPermission = false}) async {
+  Future<void> refreshPreviewLocation({
+    bool requestPermission = false,
+    bool showFeedback = false,
+  }) async {
     if (isLoadingPreviewLocation.value) return;
 
     isLoadingPreviewLocation.value = true;
@@ -161,7 +247,7 @@ class HomeController extends GetxController {
       _previewFetchedAt = DateTime.now();
 
       try {
-        previewMapController.move(nextPos, 17.0);
+        previewMapController.move(nextPos, MiniLiveParkingCard.previewZoom);
       } catch (_) {
         // MapController may not be attached yet on first render.
       }
@@ -184,6 +270,22 @@ class HomeController extends GetxController {
       if (fetchedWeather != null) {
         previewWeather.value = fetchedWeather;
       }
+
+      if (showFeedback) {
+        if (fetchedWeather == null && fetchedAddress == null) {
+          AppFeedback.show(
+            title: 'Gagal memuat info sekitar',
+            message: 'Pastikan koneksi internet aktif untuk memperbarui cuaca.',
+            tone: AppFeedbackTone.warning,
+          );
+        } else {
+          AppFeedback.show(
+            title: 'Info sekitar diperbarui',
+            message: 'Posisi peta dan cuaca sekitar berhasil dimuat.',
+            tone: AppFeedbackTone.success,
+          );
+        }
+      }
     } finally {
       isLoadingPreviewLocation.value = false;
     }
@@ -205,8 +307,8 @@ class HomeController extends GetxController {
     currentTabIndex.value = index;
     if (index == 1 && Get.isRegistered<HistoryController>()) {
       Get.find<HistoryController>().loadHistory();
-    } else if (index == 2 && Get.isRegistered<SettingsController>()) {
-      unawaited(Get.find<SettingsController>().refreshStorageSummary());
+    } else if (index == 2 && Get.isRegistered<ProfileController>()) {
+      Get.find<ProfileController>().refreshSummary();
     }
   }
 
@@ -222,6 +324,9 @@ class HomeController extends GetxController {
     if (Get.isRegistered<HistoryController>()) {
       Get.find<HistoryController>().loadHistory();
     }
+    if (Get.isRegistered<ProfileController>()) {
+      Get.find<ProfileController>().refreshSummary();
+    }
     if (Get.isRegistered<SettingsController>()) {
       unawaited(Get.find<SettingsController>().refreshStorageSummary());
     }
@@ -230,12 +335,14 @@ class HomeController extends GetxController {
   Future<void> openSaveParking({
     int? presetDurationMinutes,
     String? presetNote,
+    String? presetPricingMode,
   }) async {
     if (isFetchingLocation.value) return;
 
     final routeArgs = <String, dynamic>{
       'durationMinutes': ?presetDurationMinutes,
       if (presetNote != null && presetNote.isNotEmpty) 'presetNote': presetNote,
+      'pricingMode': ?presetPricingMode,
     };
 
     final cachedPreview = previewPosition.value;
@@ -293,21 +400,21 @@ class HomeController extends GetxController {
     nowTick.value = DateTime.now();
     _refreshRelatedTabs();
 
-    if (session.hasTimer && !notificationPermitted) {
-      Get.snackbar(
-        'Parkir tersimpan (pengingat nonaktif)',
-        'Izin notifikasi ditolak sehingga pengingat waktu parkir tidak aktif.',
-        snackPosition: SnackPosition.BOTTOM,
-        margin: const EdgeInsets.all(14),
+    if (!notificationPermitted) {
+      AppFeedback.show(
+        title: 'Parkir tersimpan (notifikasi nonaktif)',
+        message: session.hasTimer
+            ? 'Izin notifikasi ditolak sehingga pengingat dan status bar tidak aktif.'
+            : 'Izin notifikasi ditolak sehingga status parkir di bilah atas tidak tampil.',
+        tone: AppFeedbackTone.warning,
       );
     } else {
-      Get.snackbar(
-        'Parkir tersimpan',
-        session.hasTimer
-            ? 'Countdown aktif dan notifikasi pengingat dijadwalkan.'
-            : 'Lokasi parkir tersimpan tanpa timer.',
-        snackPosition: SnackPosition.BOTTOM,
-        margin: const EdgeInsets.all(14),
+      AppFeedback.show(
+        title: 'Parkir tersimpan',
+        message: session.hasTimer
+            ? 'Status aktif tampil di bilah atas dan notifikasi pengingat dijadwalkan.'
+            : 'Status parkir aktif tampil di bilah notifikasi tanpa batas waktu.',
+        tone: AppFeedbackTone.success,
       );
     }
 
@@ -420,28 +527,29 @@ class HomeController extends GetxController {
         final updated = latest.copyWith(address: fetchedAddress);
         await _storage.saveActiveParking(updated);
         activeParking.value = updated;
+        unawaited(
+          _notificationService.syncActiveParkingNotification(updated),
+        );
       }
 
       weather.value = fetchedWeather;
 
       if (showFeedback) {
         if (fetchedAddress == null && fetchedWeather == null) {
-          Get.snackbar(
-            'Gagal memuat alamat & cuaca',
-            'Pastikan koneksi internet aktif, lalu coba muat ulang.',
-            snackPosition: SnackPosition.BOTTOM,
-            margin: const EdgeInsets.all(14),
+          AppFeedback.show(
+            title: 'Gagal memuat alamat dan cuaca',
+            message: 'Pastikan koneksi internet aktif, lalu coba muat ulang.',
+            tone: AppFeedbackTone.warning,
           );
         } else {
-          Get.snackbar(
-            'Informasi lokasi diperbarui',
-            fetchedAddress != null && fetchedWeather != null
+          AppFeedback.show(
+            title: 'Informasi lokasi diperbarui',
+            message: fetchedAddress != null && fetchedWeather != null
                 ? 'Alamat dan cuaca di lokasi parkir berhasil dimuat.'
                 : fetchedAddress != null
                     ? 'Alamat parkir dimuat, cuaca belum tersedia.'
                     : 'Cuaca lokasi parkir dimuat, alamat belum tersedia.',
-            snackPosition: SnackPosition.BOTTOM,
-            margin: const EdgeInsets.all(14),
+            tone: AppFeedbackTone.success,
           );
         }
       }
@@ -491,13 +599,12 @@ class HomeController extends GetxController {
     final permitted =
         await _notificationService.scheduleParkingNotifications(updated);
 
-    Get.snackbar(
-      'Waktu diperpanjang',
-      permitted
+    AppFeedback.show(
+      title: 'Waktu diperpanjang',
+      message: permitted
           ? 'Batas parkir ditambah $extraMinutes menit dan pengingat diperbarui.'
           : 'Batas parkir ditambah $extraMinutes menit (izin notifikasi belum aktif).',
-      snackPosition: SnackPosition.BOTTOM,
-      margin: const EdgeInsets.all(14),
+      tone: permitted ? AppFeedbackTone.success : AppFeedbackTone.warning,
     );
   }
 
@@ -505,11 +612,10 @@ class HomeController extends GetxController {
     try {
       return await _photoService.pickPhoto(source);
     } catch (_) {
-      Get.snackbar(
-        'Gagal membuka foto',
-        'Pastikan izin kamera atau galeri sudah diizinkan.',
-        snackPosition: SnackPosition.BOTTOM,
-        margin: const EdgeInsets.all(14),
+      AppFeedback.show(
+        title: 'Gagal membuka foto',
+        message: 'Pastikan izin kamera atau galeri sudah diizinkan.',
+        tone: AppFeedbackTone.error,
       );
       return null;
     }
@@ -550,16 +656,13 @@ class HomeController extends GetxController {
 
     await _storage.saveActiveParking(updated);
     activeParking.value = updated;
-    if (updated.hasTimer) {
-      await _notificationService.scheduleParkingNotifications(updated);
-    }
+    await _notificationService.syncActiveParkingNotification(updated);
     _refreshRelatedTabs();
 
-    Get.snackbar(
-      'Perubahan disimpan',
-      'Catatan dan foto sesi parkir diperbarui.',
-      snackPosition: SnackPosition.BOTTOM,
-      margin: const EdgeInsets.all(14),
+    AppFeedback.show(
+      title: 'Perubahan disimpan',
+      message: 'Catatan dan foto sesi parkir diperbarui.',
+      tone: AppFeedbackTone.success,
     );
   }
 
@@ -573,6 +676,7 @@ class HomeController extends GetxController {
       elapsed: elapsed.isNegative ? Duration.zero : elapsed,
       vehicleType: current.vehicleType,
       settings: settings.value,
+      pricingMode: current.pricingMode,
     );
 
     final finished = current.copyWith(
@@ -592,11 +696,11 @@ class HomeController extends GetxController {
     _refreshRelatedTabs();
     unawaited(refreshPreviewLocation(requestPermission: false));
 
-    Get.snackbar(
-      'Parkir selesai',
-      'Sesi dipindahkan ke Riwayat (estimasi ${AppFormatters.formatRupiah(finalFee)}).',
-      snackPosition: SnackPosition.BOTTOM,
-      margin: const EdgeInsets.all(14),
+    AppFeedback.show(
+      title: 'Parkir selesai',
+      message:
+          'Sesi dipindahkan ke Riwayat (estimasi ${AppFormatters.formatRupiah(finalFee)}).',
+      tone: AppFeedbackTone.success,
     );
   }
 
