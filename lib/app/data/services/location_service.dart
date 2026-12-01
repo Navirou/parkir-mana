@@ -51,8 +51,11 @@ class LocationService extends GetxService {
 
   Future<LocationFetchResult> getCurrentLocation({
     Duration timeLimit = const Duration(seconds: 15),
+    bool requestPermission = true,
   }) async {
-    final status = await ensurePermission();
+    final status = requestPermission
+        ? await ensurePermission()
+        : await checkPermissionStatus();
     if (status != LocationReadinessStatus.ready) {
       return LocationFetchResult(status: status);
     }
@@ -78,6 +81,22 @@ class LocationService extends GetxService {
       }
       return const LocationFetchResult(status: LocationReadinessStatus.failed);
     }
+  }
+
+  Future<LocationReadinessStatus> checkPermissionStatus() async {
+    final serviceEnabled = await Geolocator.isLocationServiceEnabled();
+    if (!serviceEnabled) {
+      return LocationReadinessStatus.serviceDisabled;
+    }
+
+    final permission = await Geolocator.checkPermission();
+    if (permission == LocationPermission.denied) {
+      return LocationReadinessStatus.permissionDenied;
+    }
+    if (permission == LocationPermission.deniedForever) {
+      return LocationReadinessStatus.permissionDeniedForever;
+    }
+    return LocationReadinessStatus.ready;
   }
 
   Stream<Position> getPositionStream({

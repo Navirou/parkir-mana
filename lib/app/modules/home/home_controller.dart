@@ -1,8 +1,10 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_map/flutter_map.dart';
 import 'package:get/get.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:parkir_mana/app/data/models/app_settings.dart';
 import 'package:parkir_mana/app/data/models/parking_session.dart';
 import 'package:parkir_mana/app/data/models/user_account.dart';
@@ -40,6 +42,15 @@ class HomeController extends GetxController {
   final isFetchingLocation = false.obs;
   final nowTick = DateTime.now().obs;
 
+  // Empty-home mini live map & surrounding weather preview state
+  final previewPosition = Rxn<LatLng>();
+  final previewAddress = RxnString();
+  final previewWeather = Rxn<WeatherInfo>();
+  final previewLocationStatus = Rxn<LocationReadinessStatus>();
+  final isLoadingPreviewLocation = false.obs;
+  final previewMapController = MapController();
+
+  DateTime? _previewFetchedAt;
   Timer? _ticker;
   Worker? _activeParkingWorker;
 
@@ -54,7 +65,57 @@ class HomeController extends GetxController {
   void onClose() {
     _ticker?.cancel();
     _activeParkingWorker?.dispose();
+    previewMapController.dispose();
     super.onClose();
+  }
+
+  String get greetingTitle {
+    final hour = DateTime.now().hour;
+    final String salutation;
+    if (hour >= 4 && hour < 11) {
+      salutation = 'Selamat pagi';
+    } else if (hour >= 11 && hour < 15) {
+      salutation = 'Selamat siang';
+    } else if (hour >= 15 && hour < 18) {
+      salutation = 'Selamat sore';
+    } else {
+      salutation = 'Selamat malam';
+    }
+
+    final user = currentUser.value;
+    if (user != null && !user.isGuest) {
+      return '$salutation, ${user.firstName}';
+    }
+    return '$salutation, siap parkir?';
+  }
+
+  String get activeVehicleTariffSummary {
+    final user = currentUser.value;
+    final cfg = settings.value;
+    final isCar = user?.defaultVehicle == 'mobil';
+    final vehicleLabel = isCar ? 'Mobil' : 'Motor';
+    final firstHourRate =
+        isCar ? cfg.carFirstHourRate : cfg.motorFirstHourRate;
+    final plate = user?.plateNumber;
+    final rateText = '${AppFormatters.formatRupiah(firstHourRate)} jam pertama';
+
+    if (plate != null && plate.isNotEmpty) {
+      return '$vehicleLabel, $plate, $rateText';
+    }
+    return '$vehicleLabel, $rateText';
+  }
+
+  int get totalHistoryEstimatedFee {
+    final cfg = settings.value;
+    return history.fold<int>(0, (sum, session) {
+      final fee = session.estimatedFee ??
+          AppFormatters.calculateParkingFee(
+            elapsed: session.elapsed,
+            vehicleType: session.vehicleType,
+            settings: cfg,
+          );
+      return sum + fee;
+    });
   }
 
   void loadLocalData() {
@@ -65,6 +126,66 @@ class HomeController extends GetxController {
 
     if (activeParking.value != null) {
       unawaited(refreshAddressAndWeather(showFeedback: false));
+    } else {
+      unawaited(refreshPreviewLocation(requestPermission: false));
+    }
+  }
+
+  Future<void> refreshPreviewLocation({bool requestPermission = false}) async {
+    if (isLoadingPreviewLocation.value) return;
+
+    isLoadingPreviewLocation.value = true;
+    try {
+      final result = await _locationService.getCurrentLocation(
+        requestPermission: requestPermission,
+        timeLimit: const Duration(seconds: 10),
+      );
+      previewLocationStatus.value = result.status;
+
+      if (!result.isSuccess) {
+        if (requestPermission &&
+            (result.status == LocationReadinessStatus.serviceDisabled ||
+                result.status == LocationReadinessStatus.permissionDenied ||
+                result.status ==
+                    LocationReadinessStatus.permissionDeniedForever)) {
+          await _handleLocationIssue(result.status);
+        }
+        return;
+      }
+
+      final nextPos = LatLng(
+        result.position!.latitude,
+        result.position!.longitude,
+      );
+      previewPosition.value = nextPos;
+      _previewFetchedAt = DateTime.now();
+
+      try {
+        previewMapController.move(nextPos, 17.0);
+      } catch (_) {
+        // MapController may not be attached yet on first render.
+      }
+
+      final addressFuture = _geocodingApi.reverseGeocode(
+        latitude: nextPos.latitude,
+        longitude: nextPos.longitude,
+      );
+      final weatherFuture = _weatherApi.fetchWeather(
+        latitude: nextPos.latitude,
+        longitude: nextPos.longitude,
+      );
+
+      final fetchedAddress = await addressFuture;
+      final fetchedWeather = await weatherFuture;
+
+      if (fetchedAddress != null && fetchedAddress.isNotEmpty) {
+        previewAddress.value = fetchedAddress;
+      }
+      if (fetchedWeather != null) {
+        previewWeather.value = fetchedWeather;
+      }
+    } finally {
+      isLoadingPreviewLocation.value = false;
     }
   }
 
@@ -106,29 +227,55 @@ class HomeController extends GetxController {
     }
   }
 
-  Future<void> openSaveParking() async {
+  Future<void> openSaveParking({
+    int? presetDurationMinutes,
+    String? presetNote,
+  }) async {
     if (isFetchingLocation.value) return;
 
-    isFetchingLocation.value = true;
-    LocationFetchResult gpsResult;
-    try {
-      gpsResult = await _locationService.getCurrentLocation();
-    } finally {
-      isFetchingLocation.value = false;
-    }
+    final routeArgs = <String, dynamic>{
+      'durationMinutes': ?presetDurationMinutes,
+      if (presetNote != null && presetNote.isNotEmpty) 'presetNote': presetNote,
+    };
 
-    Map<String, dynamic>? routeArgs;
-    if (gpsResult.isSuccess) {
-      routeArgs = {
-        'latitude': gpsResult.position!.latitude,
-        'longitude': gpsResult.position!.longitude,
-      };
+    final cachedPreview = previewPosition.value;
+    final hasFreshPreview = activeParking.value == null &&
+        cachedPreview != null &&
+        _previewFetchedAt != null &&
+        DateTime.now().difference(_previewFetchedAt!) <
+            const Duration(seconds: 25);
+
+    if (hasFreshPreview) {
+      routeArgs['latitude'] = cachedPreview.latitude;
+      routeArgs['longitude'] = cachedPreview.longitude;
     } else {
-      final proceedFallback = await _handleLocationIssue(gpsResult.status);
-      if (!proceedFallback) return;
+      isFetchingLocation.value = true;
+      LocationFetchResult gpsResult;
+      try {
+        gpsResult = await _locationService.getCurrentLocation();
+      } finally {
+        isFetchingLocation.value = false;
+      }
+
+      if (gpsResult.isSuccess) {
+        routeArgs['latitude'] = gpsResult.position!.latitude;
+        routeArgs['longitude'] = gpsResult.position!.longitude;
+        previewPosition.value = LatLng(
+          gpsResult.position!.latitude,
+          gpsResult.position!.longitude,
+        );
+        previewLocationStatus.value = LocationReadinessStatus.ready;
+        _previewFetchedAt = DateTime.now();
+      } else {
+        final proceedFallback = await _handleLocationIssue(gpsResult.status);
+        if (!proceedFallback) return;
+      }
     }
 
-    final result = await Get.toNamed(AppRoutes.save, arguments: routeArgs);
+    final result = await Get.toNamed(
+      AppRoutes.save,
+      arguments: routeArgs.isEmpty ? null : routeArgs,
+    );
 
     ParkingSession? session;
     var notificationPermitted = true;
@@ -443,6 +590,7 @@ class HomeController extends GetxController {
     activeParking.value = null;
     weather.value = null;
     _refreshRelatedTabs();
+    unawaited(refreshPreviewLocation(requestPermission: false));
 
     Get.snackbar(
       'Parkir selesai',
@@ -450,6 +598,18 @@ class HomeController extends GetxController {
       snackPosition: SnackPosition.BOTTOM,
       margin: const EdgeInsets.all(14),
     );
+  }
+
+  Future<void> toggleDarkModeQuick() async {
+    final next = !settings.value.isDarkMode;
+    if (Get.isRegistered<SettingsController>()) {
+      await Get.find<SettingsController>().setDarkMode(next);
+      return;
+    }
+    final updated = settings.value.copyWith(isDarkMode: next);
+    settings.value = updated;
+    await _storage.saveSettings(updated);
+    Get.changeThemeMode(next ? ThemeMode.dark : ThemeMode.light);
   }
 
   Future<void> openHistoryDetail(ParkingSession session) async {

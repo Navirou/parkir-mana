@@ -61,6 +61,21 @@ class SaveParkingController extends GetxController {
         longitude.value = (args['longitude'] as num).toDouble();
         hasLiveGps.value = true;
       }
+      if (args['durationMinutes'] is int) {
+        selectedDuration.value = args['durationMinutes'] as int;
+      }
+      if (args['vehicleType'] is String) {
+        final v = args['vehicleType'] as String;
+        if (v == 'motor' || v == 'mobil') {
+          vehicleType.value = v;
+        }
+      }
+      if (args['presetNote'] is String) {
+        final preset = (args['presetNote'] as String).trim();
+        if (preset.isNotEmpty) {
+          noteController.text = preset;
+        }
+      }
     }
   }
 

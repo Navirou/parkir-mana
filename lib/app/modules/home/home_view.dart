@@ -10,6 +10,7 @@ import 'package:parkir_mana/app/modules/save_parking/save_parking_controller.dar
 import 'package:parkir_mana/app/modules/settings/settings_view.dart';
 import 'package:parkir_mana/app/theme/app_colors.dart';
 import 'package:parkir_mana/app/widgets/brand_sign.dart';
+import 'package:parkir_mana/app/widgets/mini_live_parking_card.dart';
 import 'package:parkir_mana/app/widgets/parking_card.dart';
 import 'package:parkir_mana/app/widgets/weather_chip.dart';
 import 'package:parkir_mana/utils/formatters.dart';
@@ -401,16 +402,23 @@ class _BerandaTab extends StatelessWidget {
         actions: [
           Obx(() {
             final active = controller.activeParking.value;
-            final weather = controller.weather.value;
-            if (active == null || weather == null) {
+            final activeWeather = controller.weather.value;
+            final surroundingWeather = controller.previewWeather.value;
+            final displayWeather =
+                active != null ? activeWeather : surroundingWeather;
+            if (displayWeather == null) {
               return const SizedBox.shrink();
             }
             return Padding(
               padding: const EdgeInsets.only(right: 4),
               child: Center(
                 child: WeatherChip(
-                  weather: weather,
-                  onTap: () => controller.refreshAddressAndWeather(),
+                  weather: displayWeather,
+                  onTap: active != null
+                      ? () => controller.refreshAddressAndWeather()
+                      : () => controller.refreshPreviewLocation(
+                            requestPermission: true,
+                          ),
                 ),
               ),
             );
@@ -522,83 +530,277 @@ class _BerandaTab extends StatelessWidget {
         }
 
         final recent = controller.history;
+        final previewPos = controller.previewPosition.value;
+        final previewAddr = controller.previewAddress.value;
+        final previewStatus = controller.previewLocationStatus.value;
+        final isLoadingPreview = controller.isLoadingPreviewLocation.value;
+        final isDarkMode = controller.settings.value.isDarkMode;
+        final latestThree = recent.take(3).toList();
+
         return ListView(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
           children: [
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(20),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Icon(
-                          Icons.local_parking_rounded,
-                          size: 26,
-                          color: theme.colorScheme.primary,
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Text(
-                            'Belum ada kendaraan terparkir',
-                            style: theme.textTheme.titleLarge?.copyWith(
-                              fontWeight: FontWeight.w800,
-                              letterSpacing: -0.3,
+            // Personal greeting & active vehicle tariff context
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 2),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    controller.greetingTitle,
+                    style: theme.textTheme.titleLarge?.copyWith(
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: -0.35,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  InkWell(
+                    onTap: () => controller.changeTab(2),
+                    borderRadius: BorderRadius.circular(8),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 2),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            controller.currentUser.value?.defaultVehicle ==
+                                    'mobil'
+                                ? Icons.directions_car_outlined
+                                : Icons.two_wheeler_rounded,
+                            size: 16,
+                            color: semantic.primaryTintInk,
+                          ),
+                          const SizedBox(width: 6),
+                          Flexible(
+                            child: Text(
+                              controller.activeVehicleTariffSummary,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                                color: semantic.inkMuted,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                              ),
                             ),
                           ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-                    Text(
-                      'Simpan koordinat GPS, foto pilar atau blok parkir, serta pengingat waktu agar kendaraan langsung ketemu saat Anda kembali.',
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: semantic.inkMuted,
-                        height: 1.5,
+                        ],
                       ),
                     ),
-                    const SizedBox(height: 18),
-                    SizedBox(
-                      width: double.infinity,
-                      child: FilledButton.icon(
-                        onPressed:
-                            isFetchingGps ? null : controller.openSaveParking,
-                        icon: isFetchingGps
-                            ? const SizedBox(
-                                width: 18,
-                                height: 18,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                  color: Colors.white,
-                                ),
-                              )
-                            : const Icon(Icons.location_on_outlined, size: 20),
-                        label: Text(
-                          isFetchingGps
-                              ? 'Mengambil posisi GPS...'
-                              : 'Simpan Lokasi Parkir',
+                  ),
+                ],
+              ),
+            ),
+
+            const SizedBox(height: 14),
+
+            // Hero Mini Live Parking Map Card
+            MiniLiveParkingCard(
+              previewPosition: previewPos,
+              previewAddress: previewAddr,
+              locationStatus: previewStatus,
+              isLoadingPreview: isLoadingPreview,
+              isSavingNavigation: isFetchingGps,
+              mapController: controller.previewMapController,
+              onSaveParking: controller.openSaveParking,
+              onRefreshLocation: () => controller.refreshPreviewLocation(
+                requestPermission: true,
+              ),
+            ),
+
+            const SizedBox(height: 18),
+
+            // Functional Quick-Start Presets (1-tap prefilled Save Parking)
+            Text(
+              'Mulai cepat',
+              style: theme.textTheme.titleSmall?.copyWith(
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(
+                  child: _QuickStartPresetTile(
+                    icon: Icons.schedule_rounded,
+                    title: 'Mampir',
+                    subtitle: '30 mnt',
+                    disabled: isFetchingGps,
+                    onTap: () => controller.openSaveParking(
+                      presetDurationMinutes: 30,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: _QuickStartPresetTile(
+                    icon: Icons.shopping_bag_outlined,
+                    title: 'Belanja',
+                    subtitle: '2 jam',
+                    disabled: isFetchingGps,
+                    onTap: () => controller.openSaveParking(
+                      presetDurationMinutes: 120,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: _QuickStartPresetTile(
+                    icon: Icons.layers_outlined,
+                    title: 'Basement',
+                    subtitle: 'Tanpa timer',
+                    disabled: isFetchingGps,
+                    onTap: () => controller.openSaveParking(
+                      presetDurationMinutes: 0,
+                      presetNote: 'Basement',
+                    ),
+                  ),
+                ),
+              ],
+            ),
+
+            if (recent.isNotEmpty) ...[
+              const SizedBox(height: 20),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'Riwayat terakhir',
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: () => controller.changeTab(1),
+                    child: const Text('Lihat semua'),
+                  ),
+                ],
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 10,
+                ),
+                decoration: BoxDecoration(
+                  color: semantic.surfaceSubtle,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: semantic.border),
+                ),
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.history_rounded,
+                      size: 17,
+                      color: semantic.primaryTintInk,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        '${recent.length} sesi tercatat, estimasi total ${AppFormatters.formatRupiah(controller.totalHistoryEstimatedFee)}',
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                          color: theme.colorScheme.onSurface,
+                          fontFeatures: const [FontFeature.tabularFigures()],
                         ),
                       ),
                     ),
                   ],
                 ),
               ),
-            ),
-            if (recent.isNotEmpty) ...[
-              const SizedBox(height: 22),
-              Text(
-                'Parkir terakhir',
-                style: theme.textTheme.titleSmall?.copyWith(
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
               const SizedBox(height: 10),
               Card(
                 clipBehavior: Clip.antiAlias,
-                child: _HistoryMiniRow(
-                  session: recent.first,
-                  onTap: () => controller.openHistoryDetail(recent.first),
+                child: Column(
+                  children: [
+                    for (var i = 0; i < latestThree.length; i++) ...[
+                      _HistoryMiniRow(
+                        session: latestThree[i],
+                        onTap: () =>
+                            controller.openHistoryDetail(latestThree[i]),
+                      ),
+                      if (i < latestThree.length - 1) const Divider(),
+                    ],
+                  ],
+                ),
+              ),
+            ] else ...[
+              const SizedBox(height: 20),
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Yang langsung tercatat',
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      const _ChecklistRow(
+                        icon: Icons.camera_alt_outlined,
+                        title: 'Foto patokan pilar atau blok',
+                        subtitle: 'Tetap jelas meski sinyal GPS lemah di gedung.',
+                      ),
+                      const SizedBox(height: 10),
+                      const _ChecklistRow(
+                        icon: Icons.near_me_outlined,
+                        title: 'Titik GPS dan arah kembali',
+                        subtitle: 'Jarak diperbarui real-time saat Peta dibuka.',
+                      ),
+                      const SizedBox(height: 10),
+                      const _ChecklistRow(
+                        icon: Icons.notifications_active_outlined,
+                        title: 'Pengingat sebelum waktu habis',
+                        subtitle: 'Notifikasi tetap muncul meski aplikasi ditutup.',
+                      ),
+                      const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 12),
+                        child: Divider(),
+                      ),
+                      InkWell(
+                        onTap: controller.toggleDarkModeQuick,
+                        borderRadius: BorderRadius.circular(10),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 4),
+                          child: Row(
+                            children: [
+                              Icon(
+                                isDarkMode
+                                    ? Icons.light_mode_outlined
+                                    : Icons.dark_mode_outlined,
+                                size: 19,
+                                color: semantic.primaryTintInk,
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Text(
+                                  isDarkMode
+                                      ? 'Ganti ke tema terang area outdoor'
+                                      : 'Coba tema gelap untuk area basement',
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w700,
+                                    color: semantic.primaryTintInk,
+                                  ),
+                                ),
+                              ),
+                              Icon(
+                                Icons.chevron_right_rounded,
+                                size: 20,
+                                color: semantic.primaryTintInk,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ],
@@ -694,6 +896,131 @@ class _HistoryMiniRow extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+class _QuickStartPresetTile extends StatelessWidget {
+  const _QuickStartPresetTile({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.disabled,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final bool disabled;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final semantic = context.semantic;
+
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: disabled ? null : onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                width: 34,
+                height: 34,
+                decoration: BoxDecoration(
+                  color: semantic.primaryTint,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Icon(
+                  icon,
+                  size: 18,
+                  color: semantic.primaryTintInk,
+                ),
+              ),
+              const SizedBox(height: 10),
+              Text(
+                title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                subtitle,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 11.5,
+                  color: semantic.inkMuted,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ChecklistRow extends StatelessWidget {
+  const _ChecklistRow({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+  });
+
+  final IconData icon;
+  final String title;
+  final String subtitle;
+
+  @override
+  Widget build(BuildContext context) {
+    final semantic = context.semantic;
+
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Container(
+          width: 32,
+          height: 32,
+          decoration: BoxDecoration(
+            color: semantic.surfaceSubtle,
+            borderRadius: BorderRadius.circular(9),
+          ),
+          child: Icon(icon, size: 17, color: semantic.primaryTintInk),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                title,
+                style: const TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                subtitle,
+                style: TextStyle(
+                  fontSize: 12,
+                  color: semantic.inkMuted,
+                  height: 1.35,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }
