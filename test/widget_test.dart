@@ -1,8 +1,10 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
+import 'package:hive_flutter/hive_flutter.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:latlong2/latlong.dart';
@@ -1935,6 +1937,78 @@ void main() {
       await tester.pumpAndSettle();
       expect(saveCtrl.customMinutes.value, 155);
       expect(tester.takeException(), isNull);
+    });
+  });
+
+  group('Hive local storage persistence', () {
+    test('StorageService persists and restores user, sessions, history, and settings via Hive Box',
+        () async {
+      final tempDir = await Directory.systemTemp.createTemp('parkir_mana_hive_');
+      try {
+        Hive.init(tempDir.path);
+        final box = await Hive.openBox<dynamic>(StorageService.boxName);
+        final storage = StorageService(box: box);
+        await storage.init();
+
+        final user = UserAccount(
+          id: 'usr_hive',
+          name: 'Dina Larasati',
+          email: 'dina@parkir.id',
+          passwordHash: 'hash1234',
+          defaultVehicle: 'mobil',
+          plateNumber: 'AB 8888 CD',
+          createdAt: DateTime(2026, 12, 3, 9, 0),
+        );
+        await storage.saveCurrentUser(user);
+        await storage.saveRegisteredUsers([user]);
+
+        final active = ParkingSession(
+          id: 'active_1',
+          latitude: -7.78288,
+          longitude: 110.36708,
+          note: 'Basement B1 Pilar A3',
+          address: 'Plaza Ambarrukmo',
+          vehicleType: 'mobil',
+          startAt: DateTime(2026, 12, 3, 9, 15),
+          endAt: DateTime(2026, 12, 3, 11, 15),
+        );
+        await storage.saveActiveParking(active);
+
+        final finished = active.copyWith(
+          id: 'hist_1',
+          status: 'finished',
+          finishedAt: DateTime(2026, 12, 2, 14, 0),
+          estimatedFee: 8000,
+        );
+        await storage.saveHistory([finished]);
+        await storage.saveSettings(
+          const AppSettings(
+            reminderMinutes: 15,
+            defaultDurationMinutes: 60,
+            isDarkMode: true,
+            carFirstHourRate: 6000,
+          ),
+        );
+
+        await Hive.close();
+
+        Hive.init(tempDir.path);
+        final reopenedBox = await Hive.openBox<dynamic>(StorageService.boxName);
+        final restored = StorageService(box: reopenedBox);
+
+        expect(restored.getCurrentUser()?.email, 'dina@parkir.id');
+        expect(restored.getRegisteredUsers().length, 1);
+        expect(restored.getActiveParking()?.note, 'Basement B1 Pilar A3');
+        expect(restored.getHistory().length, 1);
+        expect(restored.getHistory().first.estimatedFee, 8000);
+        expect(restored.getSettings().isDarkMode, isTrue);
+        expect(restored.getSettings().carFirstHourRate, 6000);
+      } finally {
+        await Hive.close();
+        if (await tempDir.exists()) {
+          await tempDir.delete(recursive: true);
+        }
+      }
     });
   });
 }

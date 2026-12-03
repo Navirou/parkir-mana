@@ -53,7 +53,7 @@ class AuthService extends GetxService {
   }
 
   /// Deterministic local-only password digest so raw passwords are not stored
-  /// in plain text inside local GetStorage (offline demo without extra packages).
+  /// in plain text inside local Hive storage (offline demo without extra packages).
   static String hashPassword({
     required String email,
     required String password,

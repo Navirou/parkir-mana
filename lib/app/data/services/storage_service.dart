@@ -1,14 +1,17 @@
 import 'package:flutter/foundation.dart';
 import 'package:get/get.dart';
-import 'package:get_storage/get_storage.dart';
+import 'package:hive_flutter/hive_flutter.dart';
 import 'package:parkir_mana/app/data/models/app_settings.dart';
 import 'package:parkir_mana/app/data/models/parking_session.dart';
 import 'package:parkir_mana/app/data/models/user_account.dart';
 
 class StorageService extends GetxService {
-  StorageService({@visibleForTesting Map<String, dynamic>? backingMap})
-      : _memoryBox = backingMap;
+  StorageService({
+    @visibleForTesting Map<String, dynamic>? backingMap,
+    @visibleForTesting this._box,
+  }) : _memoryBox = backingMap;
 
+  static const boxName = 'parkir_mana_box';
   static const activeParkingKey = 'active_parking';
   static const parkingHistoryKey = 'parking_history';
   static const appSettingsKey = 'app_settings';
@@ -18,12 +21,12 @@ class StorageService extends GetxService {
   static const guestScopeKey = 'guest';
 
   final Map<String, dynamic>? _memoryBox;
-  GetStorage? _box;
+  Box<dynamic>? _box;
 
   Future<StorageService> init() async {
     if (_memoryBox == null && _box == null) {
-      await GetStorage.init();
-      _box = GetStorage();
+      await Hive.initFlutter();
+      _box = await Hive.openBox<dynamic>(boxName);
     }
     await migrateLegacyDataIfNeeded();
     return this;
@@ -51,7 +54,8 @@ class StorageService extends GetxService {
       final value = mem[key];
       return value is T ? value : null;
     }
-    return _box?.read<T>(key);
+    final value = _box?.get(key);
+    return value is T ? value : null;
   }
 
   Future<void> write(String key, dynamic value) async {
@@ -60,7 +64,7 @@ class StorageService extends GetxService {
       mem[key] = value;
       return;
     }
-    await _box?.write(key, value);
+    await _box?.put(key, value);
   }
 
   Future<void> remove(String key) async {
@@ -69,7 +73,7 @@ class StorageService extends GetxService {
       mem.remove(key);
       return;
     }
-    await _box?.remove(key);
+    await _box?.delete(key);
   }
 
   /// Moves pre-scoping global parking/settings entries once into the active
